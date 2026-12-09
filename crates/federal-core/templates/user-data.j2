@@ -1,0 +1,32 @@
+#cloud-config
+autoinstall:
+  version: 1
+  locale: {{ linux_locale }}
+  keyboard:
+    layout: "{{ xkb_layouts }}"
+    toggle: "grp:alt_shift_toggle"
+  timezone: {{ timezone_iana }}
+  identity:
+    hostname: {{ hostname }}
+    username: {{ username }}
+    # Temporary SHA-512 hash (password is removed in late-commands for passwordless autologin)
+    password: "$6$federal$8Vqj3qF5X6qK0b7X9N3m1pQ5L8vR2tW4yZ6aB8cD0eF2gH4iJ6kL8mN0oP2qR4sT6uV8wX0yZ2aB4cD6eF8g/"
+  ssh:
+    install-server: false
+  updates: security
+  storage:
+    layout:
+      name: direct
+{% if disk_serial %}
+      match:
+        serial: "{{ disk_serial }}*"
+{% endif %}
+  late-commands:
+    - curtin in-target -- passwd -d {{ username }}
+    - echo "{{ username }} ALL=(ALL) NOPASSWD:ALL" > /target/etc/sudoers.d/90-federal
+    - chmod 440 /target/etc/sudoers.d/90-federal
+    - |
+      if [ -f /target/etc/gdm3/custom.conf ]; then
+        sed -i 's/^#\?AutomaticLoginEnable.*/AutomaticLoginEnable = true/' /target/etc/gdm3/custom.conf
+        sed -i "s/^#\?AutomaticLogin .*/AutomaticLogin = {{ username }}/" /target/etc/gdm3/custom.conf
+      fi

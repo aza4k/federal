@@ -1,0 +1,48 @@
+# Federal Unattended Kali Linux Preseed
+d-i debian-installer/locale string {{ linux_locale }}
+d-i keyboard-configuration/xkb-keymap select {{ primary_xkb }}
+d-i netcfg/choose_interface select auto
+d-i netcfg/get_hostname string {{ hostname }}
+d-i netcfg/get_domain string local
+
+d-i time/zone string {{ timezone_iana }}
+d-i clock-setup/utc boolean true
+d-i clock-setup/ntp boolean true
+
+d-i passwd/root-login boolean false
+d-i passwd/user-fullname string {{ full_name }}
+d-i passwd/username string {{ username }}
+d-i passwd/user-password password federal-temp
+d-i passwd/user-password-again password federal-temp
+d-i user-setup/allow-password-weak boolean true
+
+d-i preseed/early_command string \
+  TARGET_DEV=""; \
+  if [ -n "{{ disk_serial }}" ]; then \
+    for d in /dev/sd? /dev/nvme?n? /dev/vd?; do \
+      [ -b "$d" ] || continue; \
+      SER=$(udevadm info --query=property --name="$d" 2>/dev/null | grep -E '^ID_SERIAL_SHORT=' | cut -d= -f2 || true); \
+      if [ "$SER" = "{{ disk_serial }}" ]; then TARGET_DEV="$d"; break; fi; \
+    done; \
+  fi; \
+  if [ -n "$TARGET_DEV" ]; then debconf-set partman-auto/disk "$TARGET_DEV"; fi
+
+d-i partman-auto/method string regular
+d-i partman-auto/choose_recipe select atomic
+d-i partman-partitioning/confirm_write_new_label boolean true
+d-i partman/choose_partition select finish
+d-i partman/confirm boolean true
+d-i partman/confirm_nooverwrite boolean true
+
+d-i grub-installer/only_debian boolean true
+d-i grub-installer/with_other_os boolean true
+d-i finish-install/reboot_in_progress note
+
+d-i preseed/late_command string \
+  in-target passwd -d {{ username }}; \
+  echo "{{ username }} ALL=(ALL) NOPASSWD:ALL" > /target/etc/sudoers.d/90-federal; \
+  chmod 440 /target/etc/sudoers.d/90-federal; \
+  if [ -f /target/etc/lightdm/lightdm.conf ]; then \
+    sed -i "s/^#autologin-user=.*/autologin-user={{ username }}/" /target/etc/lightdm/lightdm.conf; \
+    sed -i "s/^#autologin-user-timeout=.*/autologin-user-timeout=0/" /target/etc/lightdm/lightdm.conf; \
+  fi

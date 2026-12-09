@@ -1,0 +1,20 @@
+[package]
+name = "federal-app"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[dependencies]
+federal-core = { path = "../federal-core" }
+federal-win = { path = "../federal-win" }
+anyhow.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+rfd.workspace = true
+slint.workspace = true
+
+[build-dependencies]
+slint-build.workspace = true
+winres = "0.1"

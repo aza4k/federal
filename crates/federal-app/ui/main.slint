@@ -1,0 +1,1264 @@
+import "../../../assets/fonts/Pangolin-Regular.ttf";
+import "../../../assets/fonts/Neucha.ttf";
+import "../../../assets/fonts/NotoSans-Regular.ttf";
+
+export struct DiskItem {
+    index: int,
+    model: string,
+    details: string,
+    tag: string,
+    is-system: bool,
+    is-removable: bool,
+    selected: bool,
+}
+
+export struct CheckRow {
+    kind: int, // 0 ok, 1 warning, 2 error
+    message: string,
+}
+
+// ---------------------------------------------------------------------------
+// Paper & ink
+// ---------------------------------------------------------------------------
+
+global Ink {
+    out property <color> desk: #EAE0CB;
+    out property <color> paper: #FCF9F1;
+    out property <color> rule: #DDE6EE;
+    out property <color> margin: #EBB0A8;
+    out property <color> pencil: #2B2933;
+    out property <color> soft: #5D5867;
+    out property <color> faint: #9C96A4;
+    out property <color> pen-blue: #2B579E;
+    out property <color> pen-red: #BF3B2B;
+    out property <color> pen-green: #33774A;
+    out property <color> marker: #FFE164;
+    out property <color> note-yellow: #FFF0A3;
+    out property <color> note-pink: #F8CFC9;
+    out property <color> note-green: #D3EBC5;
+    out property <color> note-blue: #CFE1F4;
+    out property <color> kraft: #D6BF98;
+    out property <color> tape: #E8D27E;
+
+    out property <string> hand: "Pangolin";
+    out property <string> title: "Neucha";
+    out property <string> print: "Noto Sans";
+}
+
+// A pencil rectangle: four slightly bent strokes that cross at the corners,
+// drawn twice with a small offset the way a real pencil outline looks.
+// Every point stays inside the view box: Path shrinks the whole drawing
+// when anything sticks out.
+component Sketch inherits Rectangle {
+    in property <color> ink: Ink.pencil;
+    in property <length> pen: 1.7px;
+    in property <int> seed: 0;
+    in property <bool> double: true;
+
+    private property <float> w: self.width / 1px;
+    private property <float> h: self.height / 1px;
+    private property <float> a: seed == 1 || seed == 3 ? -1 : 1;
+    private property <float> b: seed >= 2 ? -1 : 1;
+
+    Path {
+        width: 100%;
+        height: 100%;
+        viewbox-x: 0;
+        viewbox-y: 0;
+        viewbox-width: root.w;
+        viewbox-height: root.h;
+        fit: fill;
+        stroke: root.ink;
+        stroke-width: root.pen;
+        fill: transparent;
+        commands: "M 0 " + (2.4 + 0.5 * a) + " Q " + (w * 0.46) + " " + (2.2 - 1.2 * a) + " " + w + " " + (2.6 + 0.4 * b)
+            + " M " + (w - 2.4 - 0.5 * b) + " 0 Q " + (w - 2.2 + 1.2 * b) + " " + (h * 0.54) + " " + (w - 2.6) + " " + h
+            + " M " + w + " " + (h - 2.5 + 0.4 * a) + " Q " + (w * 0.55) + " " + (h - 2.2 + 1.2 * a) + " 0 " + (h - 2.7)
+            + " M " + (2.5 + 0.5 * b) + " " + h + " Q " + (2.2 - 1.2 * b) + " " + (h * 0.44) + " 2.7 0";
+    }
+
+    if root.double: Path {
+        width: 100%;
+        height: 100%;
+        viewbox-x: 0;
+        viewbox-y: 0;
+        viewbox-width: root.w;
+        viewbox-height: root.h;
+        fit: fill;
+        stroke: root.ink.with-alpha(0.45);
+        stroke-width: root.pen * 0.7;
+        fill: transparent;
+        commands: "M 5 " + (3.4 - 0.5 * b) + " Q " + (w * 0.6) + " " + (3.2 + 0.9 * b) + " " + (w - 4) + " 2.2"
+            + " M " + (w - 3.4) + " 4 Q " + (w - 3.8 - 0.8 * a) + " " + (h * 0.4) + " " + (w - 2) + " " + (h - 5)
+            + " M " + (w - 5) + " " + (h - 1.8) + " Q " + (w * 0.4) + " " + (h - 3.4 - 0.7 * b) + " 4 " + (h - 2.2)
+            + " M 1.8 " + (h - 4.5) + " Q " + (3.4 + 0.6 * a) + " " + (h * 0.6) + " 3.2 5";
+    }
+}
+
+// Flat cut-out shape, a slightly crooked quadrilateral. Used for stickers,
+// tabs and the marker stroke under the logo. Stands in for rotation, which
+// the software renderer doesn't do.
+component Scrap inherits Path {
+    in property <int> variant: 0;
+    private property <float> w: self.width / 1px;
+    private property <float> h: self.height / 1px;
+    viewbox-x: 0;
+    viewbox-y: 0;
+    viewbox-width: w;
+    viewbox-height: h;
+    fit: fill;
+    commands: variant == 0
+        ? "M 3 1 L " + (w - 0.5) + " 0 L " + (w - 2.5) + " " + (h - 0.5) + " L 0.5 " + h + " Z"
+        : "M 0.5 2.5 L " + (w - 1.5) + " 0.5 L " + w + " " + (h - 1) + " L 2 " + h + " Z";
+}
+
+// Wavy pencil line, used under inputs and as a divider.
+component Squiggle inherits Path {
+    in property <color> ink: Ink.faint;
+    in property <length> pen: 1.4px;
+    private property <float> w: self.width / 1px;
+    private property <float> h: self.height / 1px;
+    height: 10px;
+    viewbox-x: 0;
+    viewbox-y: 0;
+    viewbox-width: w;
+    viewbox-height: h;
+    fit: fill;
+    stroke: ink;
+    stroke-width: pen;
+    fill: transparent;
+    commands: "M 1 " + (h * 0.53) + " Q " + (w * 0.13) + " " + (h * 0.32) + " " + (w * 0.27) + " " + (h * 0.5)
+        + " Q " + (w * 0.42) + " " + (h * 0.7) + " " + (w * 0.58) + " " + (h * 0.48)
+        + " Q " + (w * 0.74) + " " + (h * 0.3) + " " + (w * 0.88) + " " + (h * 0.52)
+        + " Q " + (w * 0.95) + " " + (h * 0.62) + " " + (w - 1) + " " + (h * 0.5);
+}
+
+// A strip of masking tape with torn ends.
+component Tape inherits Path {
+    in property <color> tint: Ink.tape;
+    private property <float> w: self.width / 1px;
+    private property <float> h: self.height / 1px;
+    width: 74px;
+    height: 24px;
+    viewbox-x: 0;
+    viewbox-y: 0;
+    viewbox-width: w;
+    viewbox-height: h;
+    fit: fill;
+    fill: tint.with-alpha(0.72);
+    stroke: tint.darker(0.25).with-alpha(0.35);
+    stroke-width: 0.8px;
+    commands: "M 3 " + (h * 0.25) + " L " + (w - 4) + " 0 L " + (w - 2) + " " + (h * 0.2) + " L " + (w - 4) + " " + (h * 0.38)
+        + " L " + w + " " + (h * 0.55) + " L " + (w - 3) + " " + (h * 0.72) + " L " + (w - 2) + " " + (h * 0.8)
+        + " L 5 " + h + " L 2 " + (h * 0.83) + " L 4 " + (h * 0.66) + " L 0 " + (h * 0.5) + " L 3 " + (h * 0.37) + " Z";
+}
+
+component CheckMark inherits Path {
+    in property <color> ink: Ink.pen-green;
+    width: 20px;
+    height: 18px;
+    viewbox-x: 0;
+    viewbox-y: 0;
+    viewbox-width: 20;
+    viewbox-height: 18;
+    stroke: ink;
+    stroke-width: 2.6px;
+    fill: transparent;
+    commands: "M 2 9.5 Q 4.5 11 7.5 15.5 Q 11 6.5 18.5 1.5";
+}
+
+component CrossMark inherits Path {
+    in property <color> ink: Ink.pen-red;
+    width: 18px;
+    height: 18px;
+    viewbox-x: 0;
+    viewbox-y: 0;
+    viewbox-width: 18;
+    viewbox-height: 18;
+    stroke: ink;
+    stroke-width: 2.6px;
+    fill: transparent;
+    commands: "M 3 2.5 Q 9 8 15.5 15.5 M 15 2 Q 8.5 9.5 2.5 15.5";
+}
+
+component BangMark inherits Path {
+    in property <color> ink: #B9770E;
+    width: 18px;
+    height: 18px;
+    viewbox-x: 0;
+    viewbox-y: 0;
+    viewbox-width: 18;
+    viewbox-height: 18;
+    stroke: ink;
+    stroke-width: 2.8px;
+    fill: transparent;
+    commands: "M 9.4 1.5 Q 8.6 6.5 9.1 11 M 9 14.6 L 9.2 16";
+}
+
+// Loose pencil circle drawn around numbers.
+component Scribble inherits Path {
+    in property <color> ink: Ink.pen-blue;
+    viewbox-x: 0;
+    viewbox-y: 0;
+    viewbox-width: 40;
+    viewbox-height: 32;
+    stroke: ink;
+    stroke-width: 1.8px;
+    fill: transparent;
+    commands: "M 25 4 C 35 5 39 17 30 25 C 22 31 6 29 3 19 C 0 9 10 2 22 3.5 C 27 4 30 6 31 8";
+}
+
+// Paper cut sheet: straight edges, flat shadow.
+component Sheet inherits Rectangle {
+    in property <length> lift: 4px;
+    in property <color> paper: Ink.paper;
+    background: paper;
+    border-radius: 2px;
+    drop-shadow-offset-x: lift;
+    drop-shadow-offset-y: lift + 1px;
+    drop-shadow-blur: 0px;
+    drop-shadow-color: Ink.pencil.with-alpha(0.16);
+}
+
+// Text with "..." animated, for slow background work.
+component Waiting inherits Text {
+    in property <string> label;
+    private property <int> dots: Math.mod(Math.floor(animation-tick() / 350ms), 4);
+    text: label + (dots == 0 ? "" : dots == 1 ? "." : dots == 2 ? ".." : "...");
+    font-family: Ink.hand;
+    font-size: 16px;
+    color: Ink.soft;
+}
+
+component PaperButton inherits Rectangle {
+    in property <string> text;
+    in property <bool> enabled: true;
+    in property <color> fill: #FFFFFF;
+    in property <color> text-color: Ink.pencil;
+    in property <int> seed: 0;
+    in property <length> font-size: 16px;
+    callback clicked;
+
+    height: 44px;
+    min-width: label.preferred-width + 44px;
+    accessible-role: button;
+    accessible-label: text;
+    accessible-enabled: enabled;
+    accessible-action-default => { if enabled { clicked(); } }
+
+    private property <bool> down: ta.pressed && enabled;
+
+    face := Rectangle {
+        x: root.down ? 2px : 0px;
+        y: root.down ? 2px : 0px;
+        width: parent.width - 3px;
+        height: parent.height - 3px;
+        border-radius: 3px;
+        background: !root.enabled ? #EEE8DC : (ta.has-hover ? root.fill.darker(0.05) : root.fill);
+        drop-shadow-offset-x: root.down ? 1px : 3px;
+        drop-shadow-offset-y: root.down ? 1px : 3px;
+        drop-shadow-blur: 0px;
+        drop-shadow-color: root.enabled ? Ink.pencil : #C9C1B4;
+        animate x, y, drop-shadow-offset-x, drop-shadow-offset-y { duration: 70ms; }
+
+        Sketch {
+            ink: root.enabled ? Ink.pencil : Ink.faint;
+            seed: root.seed;
+            double: false;
+            pen: 1.5px;
+        }
+
+        label := Text {
+            text: root.text;
+            font-family: Ink.hand;
+            font-size: root.font-size;
+            color: root.enabled ? root.text-color : Ink.faint;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+    }
+
+    ta := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: root.enabled ? pointer : default;
+        clicked => { root.clicked(); }
+    }
+}
+
+component PaperField inherits VerticalLayout {
+    in property <string> label;
+    in-out property <string> text <=> input.text;
+    in property <bool> enabled: true;
+
+    spacing: 1px;
+    alignment: start;
+
+    Text {
+        text: root.label;
+        font-family: Ink.hand;
+        font-size: 13px;
+        color: Ink.soft;
+    }
+
+    Rectangle {
+        height: 30px;
+        clip: true;
+        background: input.has-focus ? Ink.marker.with-alpha(0.28) : transparent;
+        animate background { duration: 120ms; }
+
+        input := TextInput {
+            x: 4px;
+            width: parent.width - 8px;
+            font-family: Ink.hand;
+            font-size: 17px;
+            color: Ink.pen-blue;
+            selection-background-color: Ink.marker;
+            selection-foreground-color: Ink.pencil;
+            vertical-alignment: center;
+            single-line: true;
+            enabled: root.enabled;
+            accessible-label: root.label;
+        }
+    }
+
+    Squiggle {
+        ink: input.has-focus ? Ink.pen-blue : Ink.faint;
+        pen: input.has-focus ? 2px : 1.4px;
+    }
+}
+
+component PaperCheckbox inherits Rectangle {
+    in property <string> text;
+    in-out property <bool> checked;
+    in property <bool> enabled: true;
+
+    min-height: 30px;
+    accessible-role: checkbox;
+    accessible-checked: checked;
+    accessible-label: text;
+    accessible-enabled: enabled;
+    accessible-action-default => { if enabled { checked = !checked; } }
+
+    HorizontalLayout {
+        spacing: 12px;
+
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 26px;
+                height: 26px;
+                background: #FFFFFF;
+                Sketch { seed: 2; pen: 1.8px; }
+                if root.checked: CheckMark {
+                    x: 4px;
+                    y: 4px;
+                    ink: Ink.pen-blue;
+                }
+            }
+        }
+
+        Text {
+            text: root.text;
+            font-family: Ink.hand;
+            font-size: 16px;
+            color: root.enabled ? Ink.pencil : Ink.faint;
+            vertical-alignment: center;
+            wrap: word-wrap;
+            horizontal-stretch: 1;
+        }
+    }
+
+    TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: root.enabled ? pointer : default;
+        clicked => { root.checked = !root.checked; }
+    }
+}
+
+component StepTag inherits Rectangle {
+    in property <int> number;
+    in property <string> title;
+    in property <bool> active;
+    in property <bool> done;
+
+    height: 40px;
+    accessible-role: text;
+    accessible-label: "Шаг " + number + ": " + title + (active ? " (текущий)" : done ? " (готово)" : "");
+
+    Scrap {
+        width: 100%;
+        height: 100%;
+        variant: Math.mod(root.number, 2);
+        fill: root.active ? Ink.note-yellow : (root.done ? Ink.note-green : Ink.paper);
+        stroke: root.active ? Ink.pencil : Ink.pencil.with-alpha(0.35);
+        stroke-width: root.active ? 1.6px : 1.1px;
+    }
+
+    if root.done && !root.active: CheckMark {
+        x: 10px;
+        y: 11px;
+        width: 18px;
+        height: 16px;
+    }
+    if !root.done || root.active: Text {
+        x: 8px;
+        width: 24px;
+        height: parent.height;
+        text: root.number;
+        font-family: Ink.title;
+        font-size: 20px;
+        color: root.active ? Ink.pen-blue : Ink.faint;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    if root.active: Scribble {
+        x: 3px;
+        y: 5px;
+        width: 34px;
+        height: 30px;
+    }
+
+    Text {
+        x: 38px;
+        width: parent.width - 44px;
+        height: parent.height;
+        text: root.title;
+        font-family: Ink.hand;
+        font-size: 15px;
+        color: root.active ? Ink.pencil : (root.done ? Ink.pen-green : Ink.faint);
+        vertical-alignment: center;
+        overflow: elide;
+    }
+}
+
+// Little label stuck onto a card. The skewed shape stands in for rotation,
+// which the software renderer doesn't do.
+component Sticker inherits Rectangle {
+    in property <string> text;
+    in property <color> tint: Ink.kraft;
+    width: tx.preferred-width + 24px;
+    height: 26px;
+
+    Scrap {
+        width: 100%;
+        height: 100%;
+        fill: root.tint;
+        stroke: Ink.pencil.with-alpha(0.25);
+        stroke-width: 1px;
+    }
+
+    tx := Text {
+        text: root.text;
+        font-family: Ink.hand;
+        font-size: 13px;
+        color: Ink.pencil;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+}
+
+component NoteBar inherits Rectangle {
+    in property <string> text;
+    in property <bool> is-error: true;
+
+    min-height: 46px;
+    background: is-error ? Ink.note-pink : Ink.note-blue;
+    drop-shadow-offset-x: 3px;
+    drop-shadow-offset-y: 3px;
+    drop-shadow-blur: 0px;
+    drop-shadow-color: Ink.pencil.with-alpha(0.18);
+
+    HorizontalLayout {
+        padding: 12px;
+        padding-left: 16px;
+        spacing: 12px;
+
+        if root.is-error: VerticalLayout {
+            alignment: center;
+            BangMark { ink: Ink.pen-red; }
+        }
+
+        Text {
+            text: root.text;
+            font-family: Ink.hand;
+            font-size: 14px;
+            color: root.is-error ? #7C2318 : Ink.pen-blue;
+            wrap: word-wrap;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+        }
+    }
+
+    Tape {
+        x: parent.width - 60px;
+        y: -12px;
+        width: 56px;
+        height: 20px;
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Window
+// ---------------------------------------------------------------------------
+
+export component MainWindow inherits Window {
+    title: "Federal — установка ОС";
+    preferred-width: 900px;
+    preferred-height: 640px;
+    min-width: 820px;
+    min-height: 600px;
+    background: Ink.desk;
+    default-font-family: Ink.hand;
+
+    in-out property <int> step: 0;
+    in-out property <string> iso-path: "";
+    in-out property <string> iso-os-name: "";
+    in-out property <string> iso-size-text: "";
+    in-out property <bool> iso-valid: false;
+    in-out property <bool> iso-detecting: false;
+
+    in-out property <[DiskItem]> disks: [];
+    in-out property <int> selected-disk-index: -1;
+    in-out property <string> selected-disk-label: "";
+    in-out property <bool> disks-loading: false;
+
+    in-out property <[CheckRow]> check-items: [];
+    in-out property <bool> has-blocking-errors: false;
+    in-out property <bool> checks-loading: false;
+
+    in-out property <string> user-username: "";
+    in-out property <string> user-fullname: "";
+    in-out property <string> user-hostname: "";
+    in-out property <string> user-timezone: "";
+    in-out property <string> user-locale: "";
+
+    in-out property <bool> wipe-confirmed: false;
+    in-out property <bool> is-installing: false;
+    in-out property <bool> install-done: false;
+    in-out property <bool> rolling-back: false;
+    in-out property <float> progress-percent: 0.0;
+    in-out property <string> progress-title: "";
+    in-out property <string> progress-detail: "";
+    in-out property <int> reboot-countdown: 10;
+    in-out property <string> error-message: "";
+    in-out property <string> status-message: "";
+
+    callback pick-iso();
+    callback select-disk(int);
+    callback refresh-disks();
+    callback go-to-step(int);
+    callback start-install();
+    callback reboot-now();
+    callback cancel-reboot();
+
+    private property <bool> can-go-next:
+        (step == 0 && iso-valid && !iso-detecting)
+        || (step == 1 && selected-disk-index >= 0 && !disks-loading)
+        || (step == 2 && !checks-loading && !has-blocking-errors);
+
+    Timer {
+        interval: 1s;
+        running: root.install-done && root.reboot-countdown > 0;
+        triggered => {
+            root.reboot-countdown -= 1;
+            if root.reboot-countdown <= 0 {
+                root.reboot-now();
+            }
+        }
+    }
+
+    VerticalLayout {
+        padding: 22px;
+        padding-top: 16px;
+        spacing: 16px;
+
+        // Header
+        HorizontalLayout {
+            spacing: 20px;
+
+            VerticalLayout {
+                alignment: center;
+                spacing: -4px;
+
+                Rectangle {
+                    height: 46px;
+                    width: logo.preferred-width + 8px;
+
+                    Scrap {
+                        x: 0px;
+                        y: 24px;
+                        width: parent.width;
+                        height: 16px;
+                        variant: 1;
+                        fill: Ink.marker.with-alpha(0.85);
+                    }
+
+                    logo := Text {
+                        x: 4px;
+                        text: "Federal";
+                        font-family: Ink.title;
+                        font-size: 38px;
+                        color: Ink.pencil;
+                        vertical-alignment: center;
+                    }
+                }
+
+                Text {
+                    text: "установка ОС без лишних вопросов";
+                    font-size: 14px;
+                    color: Ink.soft;
+                }
+            }
+
+            HorizontalLayout {
+                spacing: 8px;
+                alignment: end;
+                horizontal-stretch: 1;
+
+                StepTag { width: 118px; number: 1; title: "Образ"; active: step == 0; done: step > 0; }
+                StepTag { width: 110px; number: 2; title: "Диск"; active: step == 1; done: step > 1; }
+                StepTag { width: 132px; number: 3; title: "Проверка"; active: step == 2; done: step > 2; }
+                StepTag { width: 132px; number: 4; title: "Установка"; active: step == 3 && !install-done; done: install-done; }
+            }
+        }
+
+        // The sheet everything happens on
+        Sheet {
+            vertical-stretch: 1;
+
+            for i in 22: Rectangle {
+                x: 0px;
+                y: 52px + i * 30px;
+                width: parent.width;
+                height: 1px;
+                background: Ink.rule;
+                visible: self.y < parent.height - 8px;
+            }
+            Rectangle {
+                x: 40px;
+                y: 0px;
+                width: 1.5px;
+                height: parent.height;
+                background: Ink.margin;
+            }
+
+            Tape { x: 26px; y: -12px; }
+            Tape { x: parent.width - 96px; y: -10px; tint: #C9DCEB; }
+
+            // Step 1: ISO
+            if root.step == 0: VerticalLayout {
+                padding: 36px;
+                padding-left: 64px;
+                padding-right: 48px;
+                spacing: 8px;
+                alignment: start;
+
+                Text {
+                    text: "Выберите образ системы";
+                    font-family: Ink.title;
+                    font-size: 30px;
+                    color: Ink.pencil;
+                }
+                Text {
+                    text: "Подойдут Windows 10/11, Ubuntu Desktop и установщик Kali Linux — обычный файл .iso";
+                    font-size: 15px;
+                    color: Ink.soft;
+                    wrap: word-wrap;
+                }
+
+                Rectangle { height: 26px; }
+
+                Rectangle {
+                    height: 190px;
+
+                    Sketch {
+                        ink: root.iso-valid ? Ink.pen-green : Ink.faint;
+                        seed: 1;
+                        pen: root.iso-valid ? 2px : 1.5px;
+                    }
+
+                    HorizontalLayout {
+                        padding: 26px;
+                        spacing: 28px;
+
+                        // Disc doodle
+                        VerticalLayout {
+                            alignment: center;
+                            Path {
+                            width: 120px;
+                            height: 120px;
+                            viewbox-x: 0;
+                            viewbox-y: 0;
+                            viewbox-width: 120;
+                            viewbox-height: 120;
+                            stroke: root.iso-valid ? Ink.pen-green : Ink.soft;
+                            stroke-width: 1.8px;
+                            fill: root.iso-valid ? Ink.note-green.with-alpha(0.7) : #FFFFFF;
+                            commands: "M 60 6 C 92 5 115 28 114 60 C 113 93 90 115 59 114 C 27 113 5 91 6 59 C 7 29 30 7 62 7 M 60 44 C 69 44 76 51 76 60 C 76 69 69 76 60 76 C 51 76 44 69 44 60 C 44 51 51 44 61 45 M 60 54 C 63 54 66 57 66 60 C 66 63 63 66 60 66 C 57 66 54 63 54 60 C 54 57 57 54 60 54 M 30 34 Q 40 22 55 18 M 84 98 Q 94 90 99 78";
+                            }
+                        }
+
+                        VerticalLayout {
+                            alignment: center;
+                            spacing: 10px;
+                            horizontal-stretch: 1;
+
+                            if root.iso-detecting: Waiting {
+                                label: "Читаю образ";
+                                font-size: 20px;
+                            }
+
+                            if !root.iso-detecting && !root.iso-valid: Text {
+                                text: root.iso-path == "" ? "Файл пока не выбран" : "Этот файл не подошёл";
+                                font-size: 20px;
+                                color: root.iso-path == "" ? Ink.soft : Ink.pen-red;
+                            }
+
+                            if root.iso-valid: HorizontalLayout {
+                                spacing: 10px;
+                                alignment: start;
+                                Text {
+                                    text: root.iso-os-name;
+                                    font-family: Ink.title;
+                                    font-size: 28px;
+                                    color: Ink.pen-green;
+                                }
+                                VerticalLayout {
+                                    alignment: center;
+                                    CheckMark { width: 24px; height: 22px; }
+                                }
+                            }
+
+                            if root.iso-path != "": Text {
+                                text: root.iso-valid ? root.iso-path + "   ·   " + root.iso-size-text : root.iso-path;
+                                font-family: Ink.print;
+                                font-size: 12px;
+                                color: Ink.soft;
+                                overflow: elide;
+                            }
+
+                            HorizontalLayout {
+                                alignment: start;
+                                padding-top: 6px;
+                                PaperButton {
+                                    text: root.iso-valid || root.iso-path != "" ? "Выбрать другой файл" : "Выбрать ISO-файл…";
+                                    fill: root.iso-valid ? #FFFFFF : Ink.note-yellow;
+                                    enabled: !root.iso-detecting;
+                                    clicked => { root.pick-iso(); }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Step 2: disk
+            if root.step == 1: VerticalLayout {
+                padding: 30px;
+                padding-left: 64px;
+                padding-right: 36px;
+                spacing: 12px;
+
+                HorizontalLayout {
+                    spacing: 16px;
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        spacing: 2px;
+                        Text {
+                            text: "Куда ставим?";
+                            font-family: Ink.title;
+                            font-size: 30px;
+                            color: Ink.pencil;
+                        }
+                        Text {
+                            text: "Всё на выбранном диске будет стёрто. Остальные диски не трогаем.";
+                            font-size: 15px;
+                            color: Ink.pen-red;
+                            wrap: word-wrap;
+                        }
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        PaperButton {
+                            text: "Обновить";
+                            font-size: 14px;
+                            height: 38px;
+                            seed: 3;
+                            enabled: !root.disks-loading;
+                            clicked => { root.refresh-disks(); }
+                        }
+                    }
+                }
+
+                if root.disks-loading && root.disks.length == 0: Waiting { label: "Ищу диски"; }
+                if !root.disks-loading && root.disks.length == 0: Text {
+                    text: "Дисков не нашлось. Подключите диск и нажмите «Обновить».";
+                    font-size: 16px;
+                    color: Ink.soft;
+                }
+
+                Rectangle {
+                    vertical-stretch: 1;
+                    clip: true;
+
+                    disk-list := Flickable {
+                        width: parent.width - 14px;
+                        x: 0px;
+                        content-height: disk-col.preferred-height + 10px;
+
+                        disk-col := VerticalLayout {
+                            width: disk-list.width;
+                            padding-right: 6px;
+                            padding-bottom: 6px;
+                            spacing: 12px;
+
+                            for d[i] in root.disks: Rectangle {
+                                height: 70px;
+
+                                Sheet {
+                                    lift: d.selected ? 4px : 2px;
+                                    paper: d.selected ? Ink.note-yellow : #FFFFFF;
+                                    width: parent.width - 6px;
+                                    height: parent.height - 6px;
+
+                                    if d.selected: Sketch {
+                                        ink: Ink.pen-blue;
+                                        seed: Math.mod(i, 4);
+                                        pen: 2px;
+                                    }
+
+                                    HorizontalLayout {
+                                        padding-left: 14px;
+                                        padding-right: 16px;
+                                        spacing: 16px;
+
+                                        Rectangle {
+                                            width: 40px;
+                                            Text {
+                                                text: d.index;
+                                                font-family: Ink.title;
+                                                font-size: 24px;
+                                                color: d.selected ? Ink.pen-blue : Ink.soft;
+                                                horizontal-alignment: center;
+                                                vertical-alignment: center;
+                                            }
+                                            if d.selected: Scribble {
+                                                x: 0px;
+                                                y: (parent.height - 32px) / 2;
+                                                width: 40px;
+                                                height: 32px;
+                                            }
+                                        }
+
+                                        VerticalLayout {
+                                            alignment: center;
+                                            spacing: 2px;
+                                            horizontal-stretch: 1;
+                                            Text {
+                                                text: d.model;
+                                                font-size: 17px;
+                                                color: Ink.pencil;
+                                                overflow: elide;
+                                            }
+                                            Text {
+                                                text: d.details;
+                                                font-family: Ink.print;
+                                                font-size: 12px;
+                                                color: Ink.soft;
+                                            }
+                                        }
+
+                                        VerticalLayout {
+                                            alignment: center;
+                                            Sticker {
+                                                text: d.tag;
+                                                tint: d.is-system ? Ink.note-pink : (d.is-removable ? Ink.note-blue : Ink.kraft);
+                                            }
+                                        }
+                                    }
+                                }
+
+                                TouchArea {
+                                    mouse-cursor: pointer;
+                                    clicked => { root.select-disk(d.index); }
+                                }
+                            }
+                        }
+                    }
+
+                    if disk-list.content-height > disk-list.height: Rectangle {
+                        x: parent.width - 6px;
+                        y: -disk-list.content-y * disk-list.height / disk-list.content-height;
+                        width: 4px;
+                        height: disk-list.height * disk-list.height / disk-list.content-height;
+                        border-radius: 2px;
+                        background: Ink.faint;
+                    }
+                }
+            }
+
+            // Step 3: checks and settings
+            if root.step == 2: HorizontalLayout {
+                padding: 30px;
+                padding-left: 64px;
+                padding-right: 34px;
+                spacing: 30px;
+
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    spacing: 10px;
+
+                    Text {
+                        text: "Проверка";
+                        font-family: Ink.title;
+                        font-size: 28px;
+                        color: Ink.pencil;
+                    }
+
+                    if root.checks-loading: Waiting { label: "Смотрю, всё ли готово"; }
+
+                    Rectangle {
+                        vertical-stretch: 1;
+                        clip: true;
+
+                        check-list := Flickable {
+                            width: parent.width - 10px;
+                            content-height: check-col.preferred-height;
+
+                            check-col := VerticalLayout {
+                                width: check-list.width;
+                                spacing: 10px;
+                                for c in root.check-items: HorizontalLayout {
+                                    spacing: 10px;
+                                    Rectangle {
+                                        width: 22px;
+                                        if c.kind == 0: CheckMark { y: 2px; }
+                                        if c.kind == 1: BangMark { y: 2px; }
+                                        if c.kind == 2: CrossMark { y: 2px; }
+                                    }
+                                    Text {
+                                        text: c.message;
+                                        font-size: 14px;
+                                        color: c.kind == 2 ? Ink.pen-red : Ink.pencil;
+                                        wrap: word-wrap;
+                                        horizontal-stretch: 1;
+                                    }
+                                }
+                            }
+                        }
+
+                        if check-list.content-height > check-list.height: Rectangle {
+                            x: parent.width - 5px;
+                            y: -check-list.content-y * check-list.height / check-list.content-height;
+                            width: 4px;
+                            height: check-list.height * check-list.height / check-list.content-height;
+                            border-radius: 2px;
+                            background: Ink.faint;
+                        }
+                    }
+                }
+
+                Path {
+                    width: 8px;
+                    viewbox-x: 0;
+                    viewbox-y: 0;
+                    viewbox-width: 8;
+                    viewbox-height: self.height / 1px;
+                    fit: fill;
+                    stroke: Ink.faint;
+                    stroke-width: 1.3px;
+                    fill: transparent;
+                    commands: "M 4 1 Q 6 " + (self.height / 1px * 0.3) + " 3.5 " + (self.height / 1px * 0.52) + " Q 2 " + (self.height / 1px * 0.75) + " 4.5 " + (self.height / 1px - 1);
+                }
+
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    spacing: 10px;
+                    alignment: start;
+
+                    Text {
+                        text: "Новая система";
+                        font-family: Ink.title;
+                        font-size: 28px;
+                        color: Ink.pencil;
+                    }
+
+                    HorizontalLayout {
+                        alignment: start;
+                        Sticker {
+                            text: "вход без пароля, сразу на рабочий стол";
+                            tint: Ink.note-green;
+                        }
+                    }
+
+                    PaperField { label: "Имя пользователя"; text <=> root.user-username; enabled: !root.checks-loading; }
+                    PaperField { label: "Полное имя"; text <=> root.user-fullname; enabled: !root.checks-loading; }
+                    PaperField { label: "Имя компьютера"; text <=> root.user-hostname; enabled: !root.checks-loading; }
+
+                    HorizontalLayout {
+                        spacing: 14px;
+                        PaperField { label: "Язык"; text <=> root.user-locale; enabled: !root.checks-loading; }
+                        PaperField { label: "Часовой пояс"; text <=> root.user-timezone; enabled: !root.checks-loading; }
+                    }
+                }
+            }
+
+            // Step 4: confirm, progress, done
+            if root.step == 3: VerticalLayout {
+                padding: 30px;
+                padding-left: 64px;
+                padding-right: 48px;
+                spacing: 18px;
+
+                if !root.is-installing && !root.install-done: VerticalLayout {
+                    spacing: 18px;
+
+                    Text {
+                        text: "Последний шаг";
+                        font-family: Ink.title;
+                        font-size: 30px;
+                        color: Ink.pencil;
+                    }
+
+                    HorizontalLayout {
+                        spacing: 26px;
+
+                        // Warning note
+                        Sheet {
+                            paper: Ink.note-pink;
+                            lift: 3px;
+                            horizontal-stretch: 3;
+                            min-height: 132px;
+
+                            VerticalLayout {
+                                padding: 16px;
+                                padding-top: 20px;
+                                spacing: 6px;
+                                HorizontalLayout {
+                                    spacing: 8px;
+                                    BangMark { ink: Ink.pen-red; }
+                                    Text {
+                                        text: "Диск будет полностью очищен";
+                                        font-family: Ink.title;
+                                        font-size: 21px;
+                                        color: Ink.pen-red;
+                                    }
+                                }
+                                Text {
+                                    text: root.selected-disk-label + ". После перезагрузки на него встанет " + root.iso-os-name + ", дальше всё пройдёт само.";
+                                    font-size: 15px;
+                                    color: #6E2419;
+                                    wrap: word-wrap;
+                                }
+                            }
+                            Tape { x: 18px; y: -12px; width: 60px; height: 20px; }
+                        }
+
+                        // Summary card
+                        Sheet {
+                            paper: #FFFFFF;
+                            lift: 3px;
+                            horizontal-stretch: 2;
+                            min-width: 260px;
+                            min-height: 132px;
+
+                            VerticalLayout {
+                                padding: 16px;
+                                padding-top: 18px;
+                                spacing: 4px;
+                                Text { text: "Образ:  " + root.iso-os-name; font-size: 15px; color: Ink.pencil; overflow: elide; }
+                                Text { text: "Пользователь:  " + root.user-username; font-size: 15px; color: Ink.pencil; overflow: elide; }
+                                Text { text: "Компьютер:  " + root.user-hostname; font-size: 15px; color: Ink.pencil; overflow: elide; }
+                                Text { text: root.user-locale + "  ·  " + root.user-timezone; font-family: Ink.print; font-size: 12px; color: Ink.soft; overflow: elide; }
+                            }
+                            Tape { x: parent.width - 70px; y: -10px; width: 60px; height: 20px; tint: #C9DCEB; }
+                        }
+                    }
+
+                    PaperCheckbox {
+                        text: "Да, я понимаю, что данные на этом диске будут удалены";
+                        checked <=> root.wipe-confirmed;
+                        enabled: !root.rolling-back;
+                    }
+
+                    HorizontalLayout {
+                        alignment: start;
+                        PaperButton {
+                            width: 250px;
+                            height: 50px;
+                            font-size: 19px;
+                            text: "Начать установку";
+                            fill: #F4A193;
+                            seed: 1;
+                            enabled: root.wipe-confirmed && !root.has-blocking-errors && !root.rolling-back && !root.checks-loading;
+                            clicked => { root.start-install(); }
+                        }
+                    }
+                }
+
+                if root.is-installing: VerticalLayout {
+                    alignment: center;
+                    spacing: 16px;
+                    vertical-stretch: 1;
+
+                    Text {
+                        text: root.progress-title;
+                        font-family: Ink.title;
+                        font-size: 26px;
+                        color: Ink.pencil;
+                    }
+
+                    Rectangle {
+                        height: 34px;
+                        background: #FFFFFF;
+
+                        Rectangle {
+                            x: 3px;
+                            y: 3px;
+                            height: parent.height - 6px;
+                            width: (parent.width - 6px) * clamp(root.progress-percent / 100.0, 0.0, 1.0);
+                            clip: true;
+                            background: Ink.note-blue;
+                            animate width { duration: 300ms; }
+
+                            Path {
+                                x: 0px;
+                                y: 0px;
+                                width: 960px;
+                                height: 30px;
+                                viewbox-x: 0;
+                                viewbox-y: 0;
+                                viewbox-width: 960;
+                                viewbox-height: 30;
+                                fit: fill;
+                                stroke: Ink.pen-blue.with-alpha(0.55);
+                                stroke-width: 1.3px;
+                                fill: transparent;
+                                commands: "M 0 0 L 0 0 M 0 8 L 8 0 M 0 16 L 16 0 M 0 24 L 24 0 M 2 30 L 32 0 M 10 30 L 40 0 M 18 30 L 48 0 M 26 30 L 56 0 M 34 30 L 64 0 M 42 30 L 72 0 M 50 30 L 80 0 M 58 30 L 88 0 M 66 30 L 96 0 M 74 30 L 104 0 M 82 30 L 112 0 M 90 30 L 120 0 M 98 30 L 128 0 M 106 30 L 136 0 M 114 30 L 144 0 M 122 30 L 152 0 M 130 30 L 160 0 M 138 30 L 168 0 M 146 30 L 176 0 M 154 30 L 184 0 M 162 30 L 192 0 M 170 30 L 200 0 M 178 30 L 208 0 M 186 30 L 216 0 M 194 30 L 224 0 M 202 30 L 232 0 M 210 30 L 240 0 M 218 30 L 248 0 M 226 30 L 256 0 M 234 30 L 264 0 M 242 30 L 272 0 M 250 30 L 280 0 M 258 30 L 288 0 M 266 30 L 296 0 M 274 30 L 304 0 M 282 30 L 312 0 M 290 30 L 320 0 M 298 30 L 328 0 M 306 30 L 336 0 M 314 30 L 344 0 M 322 30 L 352 0 M 330 30 L 360 0 M 338 30 L 368 0 M 346 30 L 376 0 M 354 30 L 384 0 M 362 30 L 392 0 M 370 30 L 400 0 M 378 30 L 408 0 M 386 30 L 416 0 M 394 30 L 424 0 M 402 30 L 432 0 M 410 30 L 440 0 M 418 30 L 448 0 M 426 30 L 456 0 M 434 30 L 464 0 M 442 30 L 472 0 M 450 30 L 480 0 M 458 30 L 488 0 M 466 30 L 496 0 M 474 30 L 504 0 M 482 30 L 512 0 M 490 30 L 520 0 M 498 30 L 528 0 M 506 30 L 536 0 M 514 30 L 544 0 M 522 30 L 552 0 M 530 30 L 560 0 M 538 30 L 568 0 M 546 30 L 576 0 M 554 30 L 584 0 M 562 30 L 592 0 M 570 30 L 600 0 M 578 30 L 608 0 M 586 30 L 616 0 M 594 30 L 624 0 M 602 30 L 632 0 M 610 30 L 640 0 M 618 30 L 648 0 M 626 30 L 656 0 M 634 30 L 664 0 M 642 30 L 672 0 M 650 30 L 680 0 M 658 30 L 688 0 M 666 30 L 696 0 M 674 30 L 704 0 M 682 30 L 712 0 M 690 30 L 720 0 M 698 30 L 728 0 M 706 30 L 736 0 M 714 30 L 744 0 M 722 30 L 752 0 M 730 30 L 760 0 M 738 30 L 768 0 M 746 30 L 776 0 M 754 30 L 784 0 M 762 30 L 792 0 M 770 30 L 800 0 M 778 30 L 808 0 M 786 30 L 816 0 M 794 30 L 824 0 M 802 30 L 832 0 M 810 30 L 840 0 M 818 30 L 848 0 M 826 30 L 856 0 M 834 30 L 864 0 M 842 30 L 872 0 M 850 30 L 880 0 M 858 30 L 888 0 M 866 30 L 896 0 M 874 30 L 904 0 M 882 30 L 912 0 M 890 30 L 920 0 M 898 30 L 928 0 M 906 30 L 936 0 M 914 30 L 944 0 M 922 30 L 952 0 M 930 30 L 960 0 M 938 30 L 960 8 M 946 30 L 960 16 M 954 30 L 960 24";
+                            }
+                        }
+
+                        Sketch { seed: 3; pen: 1.8px; }
+                    }
+
+                    HorizontalLayout {
+                        spacing: 12px;
+                        Text {
+                            text: Math.round(root.progress-percent) + "%";
+                            font-family: Ink.title;
+                            font-size: 22px;
+                            color: Ink.pen-blue;
+                        }
+                        Text {
+                            text: root.progress-detail;
+                            font-family: Ink.print;
+                            font-size: 12px;
+                            color: Ink.soft;
+                            vertical-alignment: center;
+                            overflow: elide;
+                            horizontal-stretch: 1;
+                        }
+                    }
+
+                    Text {
+                        text: "Не выключайте компьютер и не закрывайте окно.";
+                        font-size: 14px;
+                        color: Ink.soft;
+                    }
+                }
+
+                if root.install-done: VerticalLayout {
+                    alignment: center;
+                    spacing: 18px;
+                    vertical-stretch: 1;
+
+                    Sheet {
+                        paper: Ink.note-green;
+                        lift: 4px;
+                        height: 150px;
+
+                        HorizontalLayout {
+                            padding: 22px;
+                            spacing: 22px;
+
+                            VerticalLayout {
+                                alignment: center;
+                                CheckMark {
+                                    width: 64px;
+                                    height: 58px;
+                                    stroke-width: 4px;
+                                }
+                            }
+
+                            VerticalLayout {
+                                alignment: center;
+                                spacing: 6px;
+                                Text {
+                                    text: "Всё готово";
+                                    font-family: Ink.title;
+                                    font-size: 32px;
+                                    color: Ink.pen-green;
+                                }
+                                Text {
+                                    text: "Перезагрузка через " + root.reboot-countdown + " сек. Установка продолжится сама, вмешиваться не нужно.";
+                                    font-size: 16px;
+                                    color: #24502F;
+                                    wrap: word-wrap;
+                                }
+                            }
+                        }
+
+                        Tape { x: 30px; y: -12px; }
+                    }
+
+                    HorizontalLayout {
+                        spacing: 16px;
+                        alignment: start;
+                        PaperButton {
+                            width: 230px;
+                            text: "Перезагрузить сейчас";
+                            fill: #BFE3AE;
+                            clicked => { root.reboot-now(); }
+                        }
+                        PaperButton {
+                            width: 190px;
+                            text: "Отменить всё";
+                            seed: 2;
+                            clicked => { root.cancel-reboot(); }
+                        }
+                    }
+                }
+            }
+        }
+
+        if root.error-message != "": NoteBar {
+            text: root.error-message;
+            is-error: true;
+        }
+
+        if root.error-message == "" && root.status-message != "": NoteBar {
+            text: root.status-message;
+            is-error: false;
+        }
+
+        if !root.is-installing && !root.install-done: HorizontalLayout {
+            alignment: space-between;
+
+            PaperButton {
+                width: 130px;
+                text: "Назад";
+                enabled: root.step > 0 && !root.rolling-back;
+                clicked => { root.go-to-step(root.step - 1); }
+            }
+
+            if root.step < 3: PaperButton {
+                width: 150px;
+                text: "Дальше";
+                fill: Ink.note-yellow;
+                seed: 1;
+                enabled: root.can-go-next;
+                clicked => { root.go-to-step(root.step + 1); }
+            }
+        }
+    }
+}

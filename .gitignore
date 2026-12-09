@@ -1,0 +1,18 @@
+# Cargo
+/target/
+**/*.rs.bk
+
+# Ready binaries go to GitHub Releases, not into git
+*.exe
+*.pdb
+
+# Editors and OS
+.idea/
+.vscode/
+*.swp
+.DS_Store
+Thumbs.db
+
+# Local logs and test images
+*.log
+*.iso
