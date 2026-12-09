@@ -1,0 +1,327 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Federal: reinstall Windows or Linux without a USB stick</title>
+<meta name="description" content="Federal reinstalls Windows 10/11, Ubuntu or Kali Linux straight from a running Windows. Pick an ISO, pick a disk, press one button.">
+<meta property="og:title" content="Federal">
+<meta property="og:description" content="Reinstall Windows or Linux in a few clicks. No USB stick required.">
+<meta property="og:image" content="https://aza4k.github.io/federal/screenshots/disk.png">
+<meta property="og:type" content="website">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect x='4' y='6' width='56' height='52' rx='3' fill='%23FFF0A3' stroke='%232B2933' stroke-width='3'/%3E%3Ctext x='32' y='47' font-family='Georgia' font-size='38' text-anchor='middle' fill='%232B579E'%3EF%3C/text%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Neucha&family=Pangolin&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --desk: #EAE0CB;
+    --paper: #FCF9F1;
+    --rule: #DDE6EE;
+    --margin: #EBB0A8;
+    --pencil: #2B2933;
+    --soft: #5D5867;
+    --pen-blue: #2B579E;
+    --pen-red: #BF3B2B;
+    --pen-green: #33774A;
+    --marker: #FFE164;
+    --yellow: #FFF0A3;
+    --pink: #F8CFC9;
+    --green: #D3EBC5;
+    --blue: #CFE1F4;
+    --kraft: #D6BF98;
+    --tape: rgba(232, 210, 126, .75);
+    --wobble: 255px 12px 225px 14px / 14px 225px 12px 255px;
+    --hand: "Pangolin", "Comic Sans MS", cursive;
+    --title: "Neucha", "Pangolin", cursive;
+  }
+
+  * { box-sizing: border-box; }
+
+  html { scroll-behavior: smooth; }
+
+  body {
+    margin: 0;
+    background: var(--desk);
+    color: var(--pencil);
+    font: 18px/1.6 var(--hand);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  a { color: var(--pen-blue); text-underline-offset: 3px; }
+  a:focus-visible, .btn:focus-visible { outline: 3px dashed var(--pen-blue); outline-offset: 4px; }
+
+  h1, h2, h3 { font-family: var(--title); font-weight: normal; line-height: 1.15; margin: 0 0 .4em; }
+  h2 { font-size: clamp(30px, 4vw, 40px); }
+  h3 { font-size: 26px; }
+  p { margin: 0 0 1em; }
+
+  code, pre { font-family: ui-monospace, "Cascadia Code", Consolas, monospace; font-size: 15px; }
+
+  .wrap { max-width: 1080px; margin: 0 auto; padding: 0 20px; }
+
+  /* top bar */
+  .top { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 22px 0; flex-wrap: wrap; }
+  .logo { font-family: var(--title); font-size: 40px; color: var(--pencil); text-decoration: none; position: relative; z-index: 0; }
+  .logo::after {
+    content: ""; position: absolute; left: -4px; right: -6px; bottom: 6px; height: 16px; z-index: -1;
+    background: var(--marker); opacity: .85; transform: skewX(-12deg) rotate(-1.5deg); border-radius: 3px;
+  }
+  .top nav { display: flex; gap: 22px; flex-wrap: wrap; }
+  .top nav a { color: var(--soft); text-decoration: none; font-size: 17px; }
+  .top nav a:hover { color: var(--pencil); text-decoration: underline wavy var(--pen-blue); }
+
+  /* notebook sheet */
+  .sheet {
+    position: relative;
+    background:
+      linear-gradient(90deg, transparent 54px, var(--margin) 54px, var(--margin) 56px, transparent 56px),
+      repeating-linear-gradient(var(--paper) 0 31px, var(--rule) 31px 32px);
+    background-color: var(--paper);
+    padding: 48px 48px 48px 88px;
+    margin: 0 0 56px;
+    box-shadow: 5px 6px 0 rgba(43, 41, 51, .16);
+    border-radius: 2px;
+  }
+  .tape {
+    position: absolute; width: 96px; height: 28px; background: var(--tape);
+    clip-path: polygon(3% 20%, 96% 0, 100% 30%, 97% 50%, 100% 75%, 96% 100%, 4% 100%, 0 80%, 3% 55%, 0 35%);
+  }
+  .tape.left { top: -12px; left: 30px; transform: rotate(-4deg); }
+  .tape.right { top: -10px; right: 40px; transform: rotate(5deg); background: rgba(201, 220, 235, .8); }
+
+  /* hero */
+  .hero { display: grid; grid-template-columns: 1fr 1.15fr; gap: 44px; align-items: center; }
+  .hero h1 { font-size: clamp(40px, 6vw, 64px); }
+  .hero h1 em { font-style: normal; color: var(--pen-red); position: relative; white-space: nowrap; }
+  .hero h1 em::after {
+    content: ""; position: absolute; left: -4px; right: -4px; top: 52%; height: 3px;
+    background: var(--pen-red); transform: rotate(-3deg); border-radius: 2px;
+  }
+  .lead { font-size: 21px; color: var(--soft); max-width: 30em; }
+  .actions { display: flex; gap: 18px; flex-wrap: wrap; margin-top: 26px; }
+
+  .btn {
+    display: inline-block; padding: 12px 26px; font: 19px var(--hand); color: var(--pencil);
+    text-decoration: none; background: #fff; border: 2px solid var(--pencil); border-radius: var(--wobble);
+    box-shadow: 4px 4px 0 var(--pencil); transition: transform .08s, box-shadow .08s;
+  }
+  .btn:hover { transform: translate(-1px, -1px); box-shadow: 5px 5px 0 var(--pencil); }
+  .btn:active { transform: translate(3px, 3px); box-shadow: 1px 1px 0 var(--pencil); }
+  .btn.primary { background: var(--yellow); }
+  .small { font-size: 15px; color: var(--soft); margin-top: 12px; }
+
+  .polaroid {
+    position: relative; background: #fff; padding: 12px 12px 44px; margin: 0;
+    box-shadow: 4px 5px 0 rgba(43, 41, 51, .2); transform: rotate(1.6deg);
+  }
+  .polaroid img { display: block; width: 100%; height: auto; border: 1px solid #e4ded2; }
+  .polaroid figcaption { position: absolute; bottom: 10px; left: 0; right: 0; text-align: center; color: var(--soft); }
+  .polaroid .tape { top: -14px; left: 50%; margin-left: -48px; transform: rotate(-2deg); }
+
+  /* steps */
+  .steps { display: grid; grid-template-columns: repeat(2, 1fr); gap: 40px 36px; margin-top: 30px; }
+  .note {
+    position: relative; padding: 20px 20px 22px; background: var(--yellow);
+    box-shadow: 3px 4px 0 rgba(43, 41, 51, .16);
+    transition: transform .2s;
+  }
+  .note:nth-child(1) { transform: rotate(-1.2deg); }
+  .note:nth-child(2) { transform: rotate(1deg); background: var(--blue); }
+  .note:nth-child(3) { transform: rotate(.8deg); background: var(--green); }
+  .note:nth-child(4) { transform: rotate(-1deg); background: var(--pink); }
+  .note:hover { transform: rotate(0) translateY(-3px); }
+  .note img { display: block; width: 100%; height: auto; margin-top: 12px; border: 1px solid rgba(43, 41, 51, .2); }
+  .num {
+    display: inline-grid; place-items: center; width: 44px; height: 40px; margin-right: 8px;
+    font: 26px var(--title); color: var(--pen-blue);
+    border: 2px solid var(--pen-blue); border-radius: 50% 45% 52% 48% / 55% 48% 52% 45%;
+  }
+  .note h3 { display: flex; align-items: center; }
+
+  /* stickers */
+  .stickers { display: flex; flex-wrap: wrap; gap: 12px; margin: 18px 0 8px; padding: 0; list-style: none; }
+  .stickers li {
+    padding: 4px 14px; font-size: 16px; background: var(--kraft);
+    border: 1px solid rgba(43, 41, 51, .25);
+    clip-path: polygon(2% 4%, 100% 0, 98% 100%, 0 96%);
+  }
+  .stickers li:nth-child(3n+1) { background: var(--pink); transform: rotate(-1.5deg); }
+  .stickers li:nth-child(3n+2) { background: var(--blue); transform: rotate(1deg); }
+  .stickers li:nth-child(3n) { background: var(--green); transform: rotate(-.5deg); }
+
+  /* systems */
+  .cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px; margin-top: 24px; }
+  .card {
+    background: #fff; padding: 22px; border: 2px solid var(--pencil); border-radius: var(--wobble);
+    box-shadow: 3px 3px 0 rgba(43, 41, 51, .8);
+  }
+  .card h3 { color: var(--pen-blue); }
+  .card p { margin: 0; color: var(--soft); }
+  .card code { background: var(--yellow); padding: 1px 5px; }
+
+  .twocol { display: grid; grid-template-columns: 1fr 1fr; gap: 30px; margin-top: 24px; }
+  .warn { background: var(--pink); }
+  .warn h3 { color: var(--pen-red); }
+  .ok { background: var(--green); }
+  .ok h3 { color: var(--pen-green); }
+  .twocol .note { transform: none; }
+
+  pre {
+    background: #fff; padding: 14px 18px; overflow-x: auto; margin: 8px 0 22px;
+    border: 2px solid var(--pencil); border-radius: 6px 14px 8px 12px / 12px 6px 14px 8px;
+    box-shadow: 3px 3px 0 rgba(43, 41, 51, .2);
+  }
+
+  footer { padding: 10px 0 50px; color: var(--soft); font-size: 16px; text-align: center; }
+  footer a { color: var(--soft); }
+
+  @media (max-width: 820px) {
+    .hero, .twocol { grid-template-columns: 1fr; }
+    .steps, .cards { grid-template-columns: 1fr; }
+    .sheet { padding: 40px 22px 32px 46px; background:
+      linear-gradient(90deg, transparent 24px, var(--margin) 24px, var(--margin) 26px, transparent 26px),
+      repeating-linear-gradient(var(--paper) 0 31px, var(--rule) 31px 32px); }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    html { scroll-behavior: auto; }
+    .note, .btn { transition: none; }
+  }
+</style>
+</head>
+<body>
+
+<div class="wrap">
+  <header class="top">
+    <a class="logo" href="#">Federal</a>
+    <nav aria-label="Sections">
+      <a href="#how">How it works</a>
+      <a href="#systems">Systems</a>
+      <a href="#safety">Safety</a>
+      <a href="#build">Build</a>
+      <a href="https://github.com/aza4k/federal">GitHub</a>
+    </nav>
+  </header>
+
+  <main>
+    <section class="sheet hero">
+      <span class="tape left" aria-hidden="true"></span>
+      <span class="tape right" aria-hidden="true"></span>
+      <div>
+        <h1>Reinstall your OS. Skip the <em>USB stick</em>.</h1>
+        <p class="lead">Federal puts a fresh Windows, Ubuntu or Kali Linux on your computer straight from the Windows you're running now. No BIOS menus, no installer questions, no driver hunt.</p>
+        <div class="actions">
+          <a class="btn primary" href="https://github.com/aza4k/federal/releases/latest">Download Federal.exe</a>
+          <a class="btn" href="https://github.com/aza4k/federal">Source on GitHub</a>
+        </div>
+        <p class="small">Windows 10 / 11, x64. Free and open source, MIT license.</p>
+      </div>
+      <figure class="polaroid">
+        <span class="tape" aria-hidden="true"></span>
+        <img src="screenshots/disk.png" width="900" height="640" alt="Federal's disk selection screen, drawn like a notebook page">
+        <figcaption>pick a disk, that's most of it</figcaption>
+      </figure>
+    </section>
+
+    <section class="sheet" id="how">
+      <span class="tape left" aria-hidden="true"></span>
+      <h2>Four steps, then go make tea</h2>
+      <p>Federal copies the installer to a temporary partition, adds a one-time boot entry and restarts. Everything after that runs on its own.</p>
+      <div class="steps">
+        <article class="note">
+          <h3><span class="num">1</span>Pick an ISO</h3>
+          <p>Any Windows 10/11, Ubuntu Desktop or Kali Linux installer image. Federal recognises it and tells you what's inside.</p>
+          <img src="screenshots/iso.png" width="900" height="640" loading="lazy" alt="ISO selection with a recognised Windows image">
+        </article>
+        <article class="note">
+          <h3><span class="num">2</span>Pick a disk</h3>
+          <p>The current system disk or a second drive. Nothing is chosen for you, because the chosen disk gets wiped.</p>
+          <img src="screenshots/confirm.png" width="900" height="640" loading="lazy" alt="Confirmation screen with a pink warning note">
+        </article>
+        <article class="note">
+          <h3><span class="num">3</span>Let it check</h3>
+          <p>Admin rights, free space, BitLocker, Secure Boot, battery. Your names, language and time zone are filled in already.</p>
+          <img src="screenshots/checks.png" width="900" height="640" loading="lazy" alt="System checks next to the settings form">
+        </article>
+        <article class="note">
+          <h3><span class="num">4</span>Press install</h3>
+          <p>Files are copied, the boot entry is set, the computer restarts. You come back to a ready desktop.</p>
+          <img src="screenshots/progress.png" width="900" height="640" loading="lazy" alt="Installation progress with a hatched progress bar">
+        </article>
+      </div>
+    </section>
+
+    <section class="sheet">
+      <span class="tape right" aria-hidden="true"></span>
+      <h2>Feels like your old computer, only clean</h2>
+      <p>Federal reads these from the running system and sets them up in the new one:</p>
+      <ul class="stickers">
+        <li>user name</li>
+        <li>computer name</li>
+        <li>language</li>
+        <li>time zone</li>
+        <li>keyboard layouts</li>
+        <li>drivers (Windows)</li>
+        <li>saved Wi-Fi (Windows)</li>
+      </ul>
+      <p>So the new Windows is online from the first login, without hunting for drivers.</p>
+    </section>
+
+    <section class="sheet" id="systems">
+      <span class="tape left" aria-hidden="true"></span>
+      <h2>What it can install</h2>
+      <div class="cards">
+        <div class="card">
+          <h3>Windows 10 / 11</h3>
+          <p>Through <code>autounattend.xml</code>. TPM, Secure Boot and RAM checks are skipped, so older PCs work too.</p>
+        </div>
+        <div class="card">
+          <h3>Ubuntu Desktop</h3>
+          <p>Through <code>autoinstall</code> (cloud-init), installed on the exact disk you picked.</p>
+        </div>
+        <div class="card">
+          <h3>Kali Linux</h3>
+          <p>The Installer image, through a <code>preseed</code> file with passwordless sudo.</p>
+        </div>
+      </div>
+      <p class="small">UEFI and legacy BIOS (MBR) machines are both supported.</p>
+    </section>
+
+    <section class="sheet" id="safety">
+      <span class="tape right" aria-hidden="true"></span>
+      <h2>Before you press the red button</h2>
+      <div class="twocol">
+        <div class="note warn">
+          <h3>The disk gets erased</h3>
+          <p>Everything on the selected disk is deleted. Copy anything important somewhere else first, and plug in the charger on a laptop. The new system logs in without a password, so set one afterwards if others use the computer.</p>
+        </div>
+        <div class="note ok">
+          <h3>Changed your mind?</h3>
+          <p>Press "Отменить всё" before the restart. The temporary partition goes away, C: gets its space back, the boot entry is removed and BitLocker protection is switched back on.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="sheet" id="build">
+      <span class="tape left" aria-hidden="true"></span>
+      <h2>Build it yourself</h2>
+      <p>You need Rust 1.88 or newer. On Windows:</p>
+      <pre><code>cargo build --release -p federal-app</code></pre>
+      <p>Or cross-compile from Linux with MinGW:</p>
+      <pre><code>rustup target add x86_64-pc-windows-gnu
+sudo apt install mingw-w64
+cargo build --release --target x86_64-pc-windows-gnu -p federal-app</code></pre>
+      <p>Written in Rust, the interface is made with <a href="https://slint.dev">Slint</a>. Code layout and details are in the <a href="https://github.com/aza4k/federal#readme">README</a>.</p>
+    </section>
+  </main>
+
+  <footer>
+    Federal is MIT licensed. GRUB, fonts and libraries keep their own licenses, see
+    <a href="https://github.com/aza4k/federal/blob/main/THIRD_PARTY_NOTICES.md">third-party notices</a>.
+    Made with <a href="https://slint.dev">Slint</a>.
+  </footer>
+</div>
+
+</body>
+</html>

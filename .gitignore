@@ -16,3 +16,6 @@ Thumbs.db
 # Local logs and test images
 *.log
 *.iso
+
+# Local tool settings
+/.claude/
