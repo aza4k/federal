@@ -1,9 +1,9 @@
-# O'zgarishlar tarixi
+# Changelog
 
 ## 0.1.0
 
-Birinchi ochiq versiya.
+First public release.
 
-Interfeys qog'oz daftar uslubida qayta chizildi: qalam ramkalar, skotch, stikerlar, Neucha va Pangolin shriftlari.
+The interface was redrawn as a paper notebook: pencil frames, masking tape, stickers, and the Neucha and Pangolin fonts.
 
-Tuzatilgan xatolar: formada o'zgartirilgan til va vaqt mintaqasi endi saqlanadi; tekshiruv tugamaguncha "Дальше" o'chiq turadi; orqaga qaytganda yozilgan ma'lumotlar o'chmaydi; disk endi avtomatik tanlanmaydi; ISO tozalanadigan diskda tursa ogohlantiriladi; ISO'dan nusxalangan fayllardan "faqat o'qish" belgisi olib tashlanadi (DISM xatosi); Explorer'da ochilgan ISO bilan ham ishlaydi; bekor qilinganda BitLocker qayta yoqiladi; PowerShell skriptlari `-EncodedCommand` orqali uzatiladi; kompyuter va foydalanuvchi nomlari Windows qoidalariga moslashtiriladi; o'zbek (lotin) klaviaturasi identifikatori to'g'rilandi.
+Fixed: language and time zone edits in the form are no longer ignored; "Дальше" stays disabled until the system checks finish; going back no longer wipes what you typed; no disk is preselected anymore; you get an error when the ISO sits on the disk that is about to be wiped; the read-only flag is cleared from files copied off the ISO (it made DISM fail); an ISO already mounted in Explorer now works; BitLocker is re-enabled when you cancel; PowerShell scripts are passed via `-EncodedCommand`; computer and user names are adjusted to Windows rules; the Uzbek (Latin) keyboard ID was corrected.
