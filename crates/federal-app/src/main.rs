@@ -2,9 +2,9 @@
 
 use federal_core::{IsoInfo, UserSettings};
 use federal_win::{
-    collect_user_settings, detect_iso_with_fallback, execute_install, list_disks,
-    reboot::reboot_system, rollback_install, run_checks, CheckStatus, DiskInfo, InstallArtifacts,
-    SystemCheckReport,
+    collect_user_settings, detect_iso_with_fallback, execute_install, find_leftovers, list_disks,
+    reboot::reboot_system, remove_leftovers, rollback_install, run_checks, CheckStatus, DiskInfo,
+    InstallArtifacts, Leftover, SystemCheckReport,
 };
 use slint::{ModelRc, VecModel};
 use std::path::PathBuf;
@@ -24,6 +24,7 @@ struct AppState {
     /// the same ISO keeps whatever the user typed.
     settings_for: Option<PathBuf>,
     artifacts: Option<InstallArtifacts>,
+    leftovers: Vec<Leftover>,
     /// Bumped on every new ISO pick / checks run, so a slow background job
     /// that finishes late can't overwrite newer results.
     iso_gen: u64,
@@ -148,6 +149,46 @@ fn read_settings_form(
         settings.timezone_iana = timezone;
     }
     Ok(())
+}
+
+fn show_leftovers(ui: &MainWindow, items: &[Leftover]) {
+    if items.is_empty() {
+        ui.set_leftover_text("".into());
+        return;
+    }
+    let total: u64 = items.iter().map(|l| l.size_mb).sum();
+    let letters: Vec<String> = items
+        .iter()
+        .filter_map(|l| l.drive_letter.map(|c| format!("{}:", c)))
+        .collect();
+    let place = if letters.is_empty() {
+        String::new()
+    } else {
+        format!(" ({})", letters.join(", "))
+    };
+    ui.set_leftover_text(
+        format!(
+            "Найден раздел FEDERAL от прошлой попытки{}, {} МБ. Логи лежат в папке federal на нём. Уберите его перед новой установкой",
+            place, total
+        )
+        .into(),
+    );
+}
+
+fn scan_leftovers(ui_weak: slint::Weak<MainWindow>, state: Shared) {
+    std::thread::spawn(move || {
+        let res = find_leftovers();
+        let _ = slint::invoke_from_event_loop(move || {
+            let Some(u) = ui_weak.upgrade() else { return };
+            match res {
+                Ok(items) => {
+                    show_leftovers(&u, &items);
+                    lock(&state).leftovers = items;
+                }
+                Err(e) => tracing::warn!("Leftover scan failed: {:#}", e),
+            }
+        });
+    });
 }
 
 fn init_logging() {
@@ -417,6 +458,52 @@ fn main() -> anyhow::Result<()> {
             }
         });
     }
+
+    {
+        let ui_weak = ui.as_weak();
+        let state = Arc::clone(&state);
+        ui.on_clean_leftovers(move || {
+            let Some(u) = ui_weak.upgrade() else { return };
+            let items = lock(&state).leftovers.clone();
+            if items.is_empty() {
+                return;
+            }
+            u.set_cleaning(true);
+            u.set_error_message("".into());
+            let ui_bg = ui_weak.clone();
+            let st_bg = Arc::clone(&state);
+            std::thread::spawn(move || {
+                let res = remove_leftovers(&items);
+                let _ = slint::invoke_from_event_loop(move || {
+                    let Some(u) = ui_bg.upgrade() else { return };
+                    u.set_cleaning(false);
+                    match res {
+                        Ok(()) => {
+                            u.set_status_message(
+                                "Раздел FEDERAL убран, место возвращено диску C:".into(),
+                            );
+                            // Disk layout changed: drop cached disks and checks.
+                            let mut st = lock(&st_bg);
+                            st.checks = None;
+                            st.disks.clear();
+                            st.selected_disk_index = None;
+                            update_disks_model(&u, &st);
+                            drop(st);
+                            if u.get_step() > 0 {
+                                u.invoke_go_to_step(1);
+                            }
+                        }
+                        Err(e) => {
+                            u.set_error_message(format!("Не удалось убрать раздел: {:#}", e).into())
+                        }
+                    }
+                    scan_leftovers(u.as_weak(), Arc::clone(&st_bg));
+                });
+            });
+        });
+    }
+
+    scan_leftovers(ui.as_weak(), Arc::clone(&state));
 
     // Cancel after preparation: remove the boot entry and the FEDERAL partition.
     {

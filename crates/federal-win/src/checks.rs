@@ -1,4 +1,4 @@
-use crate::disks::{get_c_drive_shrinkable_mb, DiskInfo};
+use crate::disks::{system_disk_space, DiskInfo};
 use crate::partition::staging_size_mb;
 use crate::ps::run_powershell;
 use federal_core::{FirmwareKind, IsoInfo, OsKind};
@@ -49,6 +49,10 @@ pub fn detect_firmware() -> FirmwareKind {
     }
 }
 
+/// Free space left on C: after it is shrunk, so Windows keeps working until
+/// the restart.
+const C_RESERVE_MB: u64 = 2048;
+
 pub fn run_checks(iso: &IsoInfo, target_disk: &DiskInfo) -> SystemCheckReport {
     let mut items = Vec::new();
     let firmware = detect_firmware();
@@ -91,7 +95,8 @@ pub fn run_checks(iso: &IsoInfo, target_disk: &DiskInfo) -> SystemCheckReport {
         });
     }
 
-    // On the system disk FEDERAL is cut out of C:, so C: needs room to shrink.
+    // On the system disk FEDERAL goes into unallocated space if there is
+    // enough of it, otherwise it is cut out of C:.
     let needed_mb = staging_size_mb(iso.size_bytes);
     if target_disk.is_system_disk {
         if target_disk.partition_style == "MBR" && target_disk.partitions.len() >= 4 {
@@ -100,23 +105,60 @@ pub fn run_checks(iso: &IsoInfo, target_disk: &DiskInfo) -> SystemCheckReport {
                 message: "На MBR-диске уже 4 основных раздела — невозможно создать временный раздел FEDERAL".to_string(),
             });
         }
-        let c_shrink_mb = get_c_drive_shrinkable_mb().unwrap_or(0);
-        if c_shrink_mb >= needed_mb {
-            items.push(CheckItem {
-                status: CheckStatus::Ok,
-                message: format!(
-                    "Достаточно места для временного раздела ({} МБ доступно)",
-                    c_shrink_mb
-                ),
-            });
-        } else {
-            items.push(CheckItem {
-                status: CheckStatus::Error,
-                message: format!(
-                    "Недостаточно непрерывного свободного места на диске C: (нужно {} МБ, доступно {} МБ)",
-                    needed_mb, c_shrink_mb
-                ),
-            });
+        match system_disk_space() {
+            Ok(space) => {
+                tracing::info!(
+                    "System disk space: shrink {} MB, unallocated {} MB, need {} MB, error: {:?}",
+                    space.c_shrink_mb,
+                    space.free_extent_mb,
+                    needed_mb,
+                    space.shrink_error
+                );
+                if space.free_extent_mb >= needed_mb + 16 {
+                    items.push(CheckItem {
+                        status: CheckStatus::Ok,
+                        message: format!(
+                            "На диске есть свободная неразмеченная область ({} МБ) — диск C: сжимать не придётся",
+                            space.free_extent_mb
+                        ),
+                    });
+                } else if space.c_shrink_mb >= needed_mb + C_RESERVE_MB {
+                    items.push(CheckItem {
+                        status: CheckStatus::Ok,
+                        message: format!(
+                            "Диск C: можно сжать на {} МБ (нужно {} МБ)",
+                            space.c_shrink_mb, needed_mb
+                        ),
+                    });
+                } else if let Some(err) = space.shrink_error {
+                    items.push(CheckItem {
+                        status: CheckStatus::Error,
+                        message: format!(
+                            "Windows не сообщает, насколько можно сжать диск C: ({}). Проверьте, что служба «Оптимизация дисков» не отключена, или выберите другой диск",
+                            err
+                        ),
+                    });
+                } else {
+                    items.push(CheckItem {
+                        status: CheckStatus::Error,
+                        message: format!(
+                            "Диск C: нельзя сжать на {} МБ: Windows разрешает только {} МБ. Обычно мешают файлы в конце диска. Выполните от администратора «powercfg /h off», временно отключите файл подкачки и точки восстановления, перезагрузитесь и нажмите «Проверить снова». Или выберите другой диск",
+                            needed_mb + C_RESERVE_MB,
+                            space.c_shrink_mb
+                        ),
+                    });
+                }
+            }
+            Err(e) => {
+                tracing::error!("System disk space query failed: {:#}", e);
+                items.push(CheckItem {
+                    status: CheckStatus::Error,
+                    message: format!(
+                        "Не удалось узнать свободное место на системном диске: {:#}",
+                        e
+                    ),
+                });
+            }
         }
     } else {
         let iso_path = iso.path.to_string_lossy();
@@ -136,6 +178,15 @@ pub fn run_checks(iso: &IsoInfo, target_disk: &DiskInfo) -> SystemCheckReport {
                 message: "Будет использован отдельный целевой диск (системный и остальные диски не затронуты)".to_string(),
             });
         }
+    }
+
+    match crate::leftovers::find_leftovers() {
+        Ok(left) if !left.is_empty() => items.push(CheckItem {
+            status: CheckStatus::Error,
+            message: "Остался раздел FEDERAL от прошлой попытки. Уберите его кнопкой «Убрать» внизу окна и проверьте снова".to_string(),
+        }),
+        Ok(_) => {}
+        Err(e) => tracing::warn!("Leftover check failed: {:#}", e),
     }
 
     let secure_boot = if firmware == FirmwareKind::Uefi {

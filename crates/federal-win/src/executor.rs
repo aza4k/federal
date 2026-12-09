@@ -90,11 +90,26 @@ where
             }
 
             on_progress(InstallProgress {
-                percent: 78.0,
+                percent: 75.0,
+                step_title: "Экспорт драйверов и Wi-Fi...".to_string(),
+                detail: "Драйверы дисков и сети для новой системы".to_string(),
+            });
+            export_drivers_and_wifi(&staging_root, &effective_settings)?;
+
+            on_progress(InstallProgress {
+                percent: 80.0,
                 step_title: "Интеграция автозапуска в boot.wim...".to_string(),
                 detail: "Настройка среды WinPE через DISM".to_string(),
             });
-            patch_boot_wim(&staging_root, is_esd)?;
+            // Marks this partition, so WinPE won't pick up a FEDERAL
+            // partition left over from an earlier attempt.
+            let run_id = new_run_id();
+            let marker = staging_root.join(format!("federal/run-{}.id", run_id));
+            if let Some(parent) = marker.parent() {
+                std::fs::create_dir_all(parent)?;
+            }
+            std::fs::write(&marker, &run_id)?;
+            patch_boot_wim(&staging_root, &run_id)?;
         }
 
         on_progress(InstallProgress {
@@ -103,12 +118,47 @@ where
             detail: format!("Пользователь: {}, без пароля", effective_settings.username),
         });
 
-        let partitions_to_delete = if target_disk.is_system_disk {
-            target_disk.partitions.iter().map(|p| p.number).collect()
+        let partitions_to_delete: Vec<u32> = if target_disk.is_system_disk {
+            target_disk
+                .partitions
+                .iter()
+                .filter(|p| p.belongs_to_windows())
+                .map(|p| p.number)
+                .collect()
         } else {
             // A secondary disk was wiped when FEDERAL was created.
             Vec::new()
         };
+
+        if target_disk.partition_style == "MBR" && partitions_to_delete.iter().any(|&n| n > 4) {
+            // Logical partitions are numbered differently by diskpart; better
+            // to stop here than delete the wrong one in WinPE.
+            anyhow::bail!(
+                "Windows стоит в логическом разделе MBR-диска — такой диск Federal пока не поддерживает"
+            );
+        }
+        tracing::info!("Partitions to replace in WinPE: {:?}", partitions_to_delete);
+
+        // Keep the old boot partition when it is separate from C: (see
+        // TargetDiskLayout::reuse_system_partition).
+        let reuse_system_partition = if target_disk.is_system_disk {
+            target_disk
+                .partitions
+                .iter()
+                .find(|p| {
+                    p.is_system
+                        && !p.is_boot
+                        && !p
+                            .drive_letter
+                            .as_deref()
+                            .is_some_and(|l| l.eq_ignore_ascii_case("C"))
+                        && p.size_bytes >= 90 * 1024 * 1024
+                })
+                .map(|p| p.number)
+        } else {
+            None
+        };
+        tracing::info!("Boot partition reused: {:?}", reuse_system_partition);
 
         let layout = TargetDiskLayout {
             disk_index: staging.disk_index,
@@ -117,6 +167,7 @@ where
             firmware: checks.firmware,
             staging_on_target_disk: staging.on_target_disk,
             partitions_to_delete,
+            reuse_system_partition,
         };
 
         let generated = generate_for_os(&iso.kind, &effective_settings, &layout)?;
@@ -126,15 +177,6 @@ where
                 std::fs::create_dir_all(parent)?;
             }
             std::fs::write(full, content)?;
-        }
-
-        if iso.kind.is_windows() {
-            on_progress(InstallProgress {
-                percent: 89.0,
-                step_title: "Экспорт драйверов и Wi-Fi...".to_string(),
-                detail: "Сохранение текущих драйверов устройства".to_string(),
-            });
-            export_drivers_and_wifi(&staging_root, &effective_settings)?;
         }
 
         on_progress(InstallProgress {
@@ -169,4 +211,12 @@ where
     }
 
     Ok(InstallArtifacts { staging, boot_rb })
+}
+
+fn new_run_id() -> String {
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or_default();
+    format!("{:x}{:x}", nanos, std::process::id())
 }

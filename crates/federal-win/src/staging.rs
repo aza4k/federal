@@ -155,42 +155,46 @@ pub fn select_best_wim_index(images: &[WimImageInfo], host_edition: &str) -> (u3
 
 /// Make WinPE (boot.wim, index 2) run prep_disk.cmd and then setup.exe
 /// with our answer file instead of showing the normal setup UI.
-pub fn patch_boot_wim(staging_root: &Path, is_esd: bool) -> Result<()> {
+pub fn patch_boot_wim(staging_root: &Path, run_id: &str) -> Result<()> {
     let boot_wim = staging_root.join("sources\\boot.wim");
     let mount_dir = std::env::temp_dir().join("federal_wim_mount");
     let _ = std::fs::remove_dir_all(&mount_dir);
     std::fs::create_dir_all(&mount_dir)?;
 
-    let install_rel = if is_esd {
-        r"sources\install.esd"
-    } else {
-        r"sources\install.wim"
-    };
-
     let winpeshl_ini = "[LaunchApps]\r\n%SYSTEMDRIVE%\\Windows\\System32\\cmd.exe, /c X:\\Windows\\System32\\federal_boot.cmd\r\n";
+    // Messages stay in English: the WinPE console can't show Cyrillic.
+    // The real work is in federal\winpe_install.cmd on the FEDERAL
+    // partition; it runs in its own cmd, so even a crash there lands here
+    // and leaves the window open instead of rebooting silently.
     let boot_cmd = format!(
         r#"@echo off
-setlocal enabledelayedexpansion
+setlocal
+echo [Federal] Starting WinPE...
+wpeinit
 set FED_DRV=
-for %%d in (C D E F G H I J K L M N O P Q R S T U V W X Y Z) do (
-    if exist "%%d:\federal\prep_disk.cmd" set "FED_DRV=%%d:"
-)
-if "%FED_DRV%"=="" (
-    echo [Federal] ERROR: Staging partition FEDERAL not found!
-    pause
-    exit /b 1
-)
-call "%FED_DRV%\federal\prep_disk.cmd"
-if errorlevel 1 (
-    echo [Federal] ERROR: Disk preparation failed!
-    pause
-    exit /b 1
-)
-if exist "X:\autounattend_run.xml" (
-    X:\setup.exe /unattend:X:\autounattend_run.xml /installfrom:"%FED_DRV%\{install_rel}"
-) else (
-    X:\setup.exe /unattend:"%FED_DRV%\autounattend.xml" /installfrom:"%FED_DRV%\{install_rel}"
-)
+for %%d in (C D E F G H I J K L M N O P Q R S T U V W X Y Z) do if exist "%%d:\federal\run-{run_id}.id" set "FED_DRV=%%d:"
+if "%FED_DRV%"=="" goto no_staging
+set "LOG=%FED_DRV%\federal\winpe.log"
+> "%LOG%" echo [Federal] WinPE started, staging %FED_DRV%
+
+cmd /c ""%FED_DRV%\federal\winpe_install.cmd" %FED_DRV%"
+set "RC=%ERRORLEVEL%"
+>> "%LOG%" echo [Federal] winpe_install.cmd exited with %RC%
+if not "%RC%"=="0" goto fail
+wpeutil reboot
+exit /b 0
+
+:no_staging
+echo [Federal] ERROR: partition FEDERAL for this run was not found.
+echo The disk controller may need a driver that WinPE does not have.
+goto hold
+
+:fail
+echo.
+echo [Federal] Installation stopped. Logs are in %FED_DRV%\federal
+:hold
+echo Type "exit" to restart the computer.
+cmd /k
 "#
     )
     .replace('\n', "\r\n");
@@ -213,6 +217,22 @@ if exist "X:\autounattend_run.xml" (
         let sys32 = mount_dir.join("Windows\\System32");
         std::fs::write(sys32.join("winpeshl.ini"), winpeshl_ini)?;
         std::fs::write(sys32.join("federal_boot.cmd"), boot_cmd)?;
+        // Disk controller drivers (Intel RST/VMD, vendor NVMe, RAID) of
+        // this machine, so WinPE sees the disk FEDERAL lives on.
+        let storage = staging_root.join("federal\\drivers\\storage");
+        if storage.is_dir() {
+            if let Err(e) = run_cmd(
+                "dism",
+                &[
+                    &format!("/Image:{}", mount_str),
+                    "/Add-Driver",
+                    &format!("/Driver:{}", storage.to_string_lossy()),
+                    "/Recurse",
+                ],
+            ) {
+                tracing::warn!("Storage drivers were not added to boot.wim: {:#}", e);
+            }
+        }
         Ok(())
     })();
 
@@ -293,13 +313,53 @@ fn collect_files(
 }
 
 /// Save current drivers and Wi-Fi profiles so the new Windows gets them on first logon.
+/// Exports this machine's third-party drivers to federal\drivers:
+/// storage controllers go to `storage` (also injected into boot.wim),
+/// network adapters to `net`, everything else to `other` but only when it
+/// fits on FEDERAL, since GPU packages alone can take gigabytes.
 pub fn export_drivers_and_wifi(staging_root: &Path, settings: &UserSettings) -> Result<()> {
-    let drv_dir = staging_root.join("federal/drivers");
+    let drv_dir = staging_root.join("federal\\drivers");
     std::fs::create_dir_all(&drv_dir)?;
-    let _ = run_cmd(
-        "pnputil",
-        &["/export-driver", "*", &drv_dir.to_string_lossy()],
+    let script = format!(
+        r#"
+$ErrorActionPreference = 'Continue'
+$dest = '{dest}'
+$letter = '{letter}'
+$drivers = @(Get-WindowsDriver -Online -ErrorAction SilentlyContinue)
+function Export-Group($list, $sub) {{
+    foreach ($d in $list) {{
+        $dir = Join-Path (Join-Path $dest $sub) ([IO.Path]::GetFileNameWithoutExtension($d.Driver))
+        New-Item -ItemType Directory -Force -Path $dir | Out-Null
+        $null = & pnputil.exe /export-driver $d.Driver $dir 2>&1
+    }}
+}}
+$storage = @($drivers | Where-Object {{ $_.ClassName -in 'SCSIAdapter','HDC' }})
+$net = @($drivers | Where-Object {{ $_.ClassName -eq 'Net' }})
+$rest = @($drivers | Where-Object {{ $_.ClassName -notin 'SCSIAdapter','HDC','Net' }})
+Export-Group $storage 'storage'
+Export-Group $net 'net'
+$restBytes = 0
+foreach ($d in $rest) {{
+    $folder = Split-Path -Parent $d.OriginalFileName
+    if ($folder -and (Test-Path $folder)) {{
+        $restBytes += (Get-ChildItem -Recurse -File $folder -ErrorAction SilentlyContinue | Measure-Object Length -Sum).Sum
+    }}
+}}
+$free = (Get-Volume -DriveLetter $letter).SizeRemaining
+$other = $false
+if ($rest.Count -gt 0 -and ($restBytes + 300MB) -lt $free) {{
+    Export-Group $rest 'other'
+    $other = $true
+}}
+"storage=$($storage.Count) net=$($net.Count) other=$($rest.Count) copied_other=$other size_other_mb=$([math]::Round($restBytes / 1MB))"
+"#,
+        dest = drv_dir.to_string_lossy().replace('\'', "''"),
+        letter = staging_root.to_string_lossy().chars().next().unwrap_or('C'),
     );
+    match crate::ps::run_powershell(&script) {
+        Ok(out) => tracing::info!("Driver export: {}", out.trim()),
+        Err(e) => tracing::warn!("Driver export failed, continuing without drivers: {:#}", e),
+    }
 
     if !settings.wifi_profiles.is_empty() {
         let wifi_dir = staging_root.join("federal/wifi");

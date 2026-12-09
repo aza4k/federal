@@ -542,6 +542,8 @@ export component MainWindow inherits Window {
     in-out property <int> reboot-countdown: 10;
     in-out property <string> error-message: "";
     in-out property <string> status-message: "";
+    in-out property <string> leftover-text: "";
+    in-out property <bool> cleaning: false;
 
     callback pick-iso();
     callback select-disk(int);
@@ -550,6 +552,7 @@ export component MainWindow inherits Window {
     callback start-install();
     callback reboot-now();
     callback cancel-reboot();
+    callback clean-leftovers();
 
     private property <bool> can-go-next:
         (step == 0 && iso-valid && !iso-detecting)
@@ -956,6 +959,17 @@ export component MainWindow inherits Window {
                             background: Ink.faint;
                         }
                     }
+
+                    if root.has-blocking-errors && !root.checks-loading: HorizontalLayout {
+                        alignment: start;
+                        PaperButton {
+                            text: "Проверить снова";
+                            font-size: 14px;
+                            height: 38px;
+                            seed: 2;
+                            clicked => { root.go-to-step(2); }
+                        }
+                    }
                 }
 
                 Path {
@@ -1229,6 +1243,47 @@ export component MainWindow inherits Window {
                     }
                 }
             }
+        }
+
+        if root.leftover-text != "" && !root.is-installing && !root.install-done: Rectangle {
+            min-height: 58px;
+            background: Ink.note-yellow;
+            drop-shadow-offset-x: 3px;
+            drop-shadow-offset-y: 3px;
+            drop-shadow-blur: 0px;
+            drop-shadow-color: Ink.pencil.with-alpha(0.18);
+
+            HorizontalLayout {
+                padding: 10px;
+                padding-left: 16px;
+                spacing: 14px;
+
+                VerticalLayout {
+                    alignment: center;
+                    BangMark { }
+                }
+                Text {
+                    text: root.leftover-text;
+                    font-size: 14px;
+                    color: #6B4A0B;
+                    wrap: word-wrap;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                }
+                VerticalLayout {
+                    alignment: center;
+                    PaperButton {
+                        text: root.cleaning ? "Убираю..." : "Убрать";
+                        font-size: 14px;
+                        height: 38px;
+                        width: 120px;
+                        enabled: !root.cleaning;
+                        clicked => { root.clean-leftovers(); }
+                    }
+                }
+            }
+
+            Tape { x: 24px; y: -12px; width: 56px; height: 20px; }
         }
 
         if root.error-message != "": NoteBar {

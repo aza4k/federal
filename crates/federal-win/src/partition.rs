@@ -26,7 +26,8 @@ pub fn staging_size_mb(iso_size_bytes: u64) -> u64 {
 }
 
 /// Creates the NTFS partition labelled FEDERAL that holds the installer files.
-/// System disk: C: is shrunk and FEDERAL goes into the freed space.
+/// System disk: FEDERAL goes into existing unallocated space when there is
+/// enough, otherwise C: is shrunk to make room.
 /// Any other disk: the disk is wiped and FEDERAL is placed at its very end,
 /// leaving the front free for the new OS. C: is not touched in that case.
 pub fn create_staging_partition(
@@ -43,10 +44,15 @@ $ErrorActionPreference = 'Stop'
 $need = [uint64]{size_bytes}
 $cPart = Get-Partition -DriveLetter C
 $origSize = [uint64]$cPart.Size
-$newSize = $origSize - $need
-Resize-Partition -DriveLetter C -Size $newSize
-$newPart = New-Partition -DiskNumber $cPart.DiskNumber -Size $need -AssignDriveLetter
+$shrunk = $false
+if ([uint64](Get-Disk -Number $cPart.DiskNumber).LargestFreeExtent -lt ($need + 16MB)) {{
+    Resize-Partition -DriveLetter C -Size ($origSize - $need)
+    $shrunk = $true
+}}
+$newPart = New-Partition -DiskNumber $cPart.DiskNumber -Size $need
 $null = Format-Volume -Partition $newPart -FileSystem NTFS -NewFileSystemLabel 'FEDERAL' -Confirm:$false
+$newPart | Add-PartitionAccessPath -AssignDriveLetter
+$newPart = Get-Partition -DiskNumber $newPart.DiskNumber -PartitionNumber $newPart.PartitionNumber
 $d = Get-Disk -Number $cPart.DiskNumber
 $diskId = if ($d.PartitionStyle -eq 'GPT' -and $d.Guid) {{ [string]$d.Guid }} elseif ($d.Signature) {{ "{{0:X8}}" -f [uint32]$d.Signature }} else {{ "" }}
 [PSCustomObject]@{{
@@ -55,6 +61,7 @@ $diskId = if ($d.PartitionStyle -eq 'GPT' -and $d.Guid) {{ [string]$d.Guid }} el
     partition_number = [uint32]$newPart.PartitionNumber
     drive_letter = [string]$newPart.DriveLetter
     original_c_size = $origSize
+    shrunk = $shrunk
 }} | ConvertTo-Json -Compress
 "#
         );
@@ -73,13 +80,14 @@ $diskId = if ($d.PartitionStyle -eq 'GPT' -and $d.Guid) {{ [string]$d.Guid }} el
             .and_then(|s| s.chars().next())
             .context("Раздел создан без буквы диска")?;
         let original_c_size = val["original_c_size"].as_u64().unwrap_or(0);
+        let was_c_shrunk = val["shrunk"].as_bool().unwrap_or(true);
 
         Ok(StagingPartition {
             disk_index,
             disk_id_hex,
             partition_number,
             drive_letter: letter,
-            was_c_shrunk: true,
+            was_c_shrunk,
             original_c_size,
             on_target_disk: true,
         })
@@ -104,9 +112,11 @@ if ($frontSize -lt 1073741824) {{
     throw "Недостаточно места на выбранном диске"
 }}
 $tmpPart = New-Partition -DiskNumber $diskNum -Size $frontSize
-$fedPart = New-Partition -DiskNumber $diskNum -Size $need -AssignDriveLetter
+$fedPart = New-Partition -DiskNumber $diskNum -Size $need
 Remove-Partition -DiskNumber $diskNum -PartitionNumber $tmpPart.PartitionNumber -Confirm:$false
 $null = Format-Volume -Partition $fedPart -FileSystem NTFS -NewFileSystemLabel 'FEDERAL' -Confirm:$false
+$fedPart | Add-PartitionAccessPath -AssignDriveLetter
+$fedPart = Get-Partition -DiskNumber $fedPart.DiskNumber -PartitionNumber $fedPart.PartitionNumber
 $d = Get-Disk -Number $diskNum
 $diskId = if ($d.PartitionStyle -eq 'GPT' -and $d.Guid) {{ [string]$d.Guid }} elseif ($d.Signature) {{ "{{0:X8}}" -f [uint32]$d.Signature }} else {{ "" }}
 [PSCustomObject]@{{

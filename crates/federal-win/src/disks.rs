@@ -1,4 +1,6 @@
 use crate::ps::run_powershell;
+#[cfg(windows)]
+use anyhow::Context;
 use anyhow::Result;
 use serde::Deserialize;
 
@@ -8,6 +10,31 @@ pub struct PartitionInfo {
     pub drive_letter: Option<String>,
     pub size_bytes: u64,
     pub label: String,
+    /// Get-Partition .Type: System, Reserved, Basic, Recovery, IFS, ...
+    #[serde(default)]
+    pub kind: String,
+    #[serde(default)]
+    pub is_system: bool,
+    #[serde(default)]
+    pub is_boot: bool,
+    #[serde(default)]
+    pub is_active: bool,
+}
+
+impl PartitionInfo {
+    /// Partitions that belong to the installed Windows: the boot loader
+    /// partition, MSR, C: and the recovery partition. Anything else (a data
+    /// partition on the same disk) is left alone on reinstall.
+    pub fn belongs_to_windows(&self) -> bool {
+        self.is_system
+            || self.is_boot
+            || self.is_active
+            || matches!(self.kind.as_str(), "System" | "Reserved" | "Recovery")
+            || self
+                .drive_letter
+                .as_deref()
+                .is_some_and(|l| l.eq_ignore_ascii_case("C"))
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -80,6 +107,10 @@ foreach ($d in $disks) {
             drive_letter = if ($_.DriveLetter -and $_.DriveLetter -ne [char]0) { [string]$_.DriveLetter } else { $null }
             size_bytes = [uint64]$_.Size
             label = if ($vol -and $vol.FileSystemLabel) { [string]$vol.FileSystemLabel } else { "" }
+            kind = [string]$_.Type
+            is_system = [bool]$_.IsSystem
+            is_boot = [bool]$_.IsBoot
+            is_active = [bool]$_.IsActive
         }
     }
     $diskId = ""
@@ -140,21 +171,63 @@ $result | ConvertTo-Json -Depth 4 -Compress
     }
 }
 
-pub fn get_c_drive_shrinkable_mb() -> Result<u64> {
+/// Room for the FEDERAL partition on the system disk.
+#[derive(Debug, Clone, Default)]
+pub struct SystemDiskSpace {
+    /// How far C: can shrink, as Windows reports it.
+    pub c_shrink_mb: u64,
+    /// Largest unallocated area already on the disk.
+    pub free_extent_mb: u64,
+    /// Set when Windows refused to report the shrink size.
+    pub shrink_error: Option<String>,
+}
+
+pub fn system_disk_space() -> Result<SystemDiskSpace> {
     #[cfg(not(windows))]
     {
-        Ok(50_000)
+        Ok(SystemDiskSpace {
+            c_shrink_mb: 50_000,
+            free_extent_mb: 0,
+            shrink_error: None,
+        })
     }
 
     #[cfg(windows)]
     {
+        // Get-PartitionSupportedSize fails on some machines (for example
+        // with the defrag service disabled), so its error is reported
+        // separately instead of failing the whole query.
         let script = r#"
+$ErrorActionPreference = 'Stop'
 $p = Get-Partition -DriveLetter C
-$s = Get-PartitionSupportedSize -DriveLetter C
-$free = [math]::Max(0, $p.Size - $s.SizeMin)
-[uint64][math]::Floor($free / 1MB)
+$d = Get-Disk -Number $p.DiskNumber
+$shrink = 0
+$err = ''
+try {
+    $s = Get-PartitionSupportedSize -DiskNumber $p.DiskNumber -PartitionNumber $p.PartitionNumber
+    $shrink = [math]::Floor(([double]$p.Size - [double]$s.SizeMin) / 1MB)
+    if ($shrink -lt 0) { $shrink = 0 }
+} catch {
+    $err = [string]$_.Exception.Message
+}
+[PSCustomObject]@{
+    shrink_mb = [uint64]$shrink
+    free_mb = [uint64][math]::Floor([double]$d.LargestFreeExtent / 1MB)
+    error = $err
+} | ConvertTo-Json -Compress
 "#;
-        let out = run_powershell(script)?;
-        Ok(out.trim().parse::<u64>().unwrap_or(0))
+        let json = run_powershell(script)?;
+        let val: serde_json::Value = serde_json::from_str(&json)
+            .with_context(|| format!("Неожиданный ответ PowerShell: {}", json))?;
+        let shrink_error = val["error"]
+            .as_str()
+            .map(str::trim)
+            .filter(|e| !e.is_empty())
+            .map(str::to_string);
+        Ok(SystemDiskSpace {
+            c_shrink_mb: val["shrink_mb"].as_u64().unwrap_or(0),
+            free_extent_mb: val["free_mb"].as_u64().unwrap_or(0),
+            shrink_error,
+        })
     }
 }
