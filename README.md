@@ -4,7 +4,6 @@
 
 **Reinstall Windows or Linux in a few clicks. No USB stick required.**
 
-[![CI](https://github.com/aza4k/federal/actions/workflows/ci.yml/badge.svg)](https://github.com/aza4k/federal/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-yellow.svg)](LICENSE)
 [![Made with Slint](https://img.shields.io/badge/made%20with-Slint-2379F4.svg)](https://slint.dev)
 
