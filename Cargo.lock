@@ -1037,7 +1037,7 @@ dependencies = [
 
 [[package]]
 name = "federal-app"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "federal-core",
@@ -1052,7 +1052,7 @@ dependencies = [
 
 [[package]]
 name = "federal-core"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "minijinja",
  "serde",
@@ -1061,7 +1061,7 @@ dependencies = [
 
 [[package]]
 name = "federal-win"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "federal-core",

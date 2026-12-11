@@ -262,7 +262,7 @@
         <li>language</li>
         <li>time zone</li>
         <li>keyboard layouts</li>
-        <li>drivers (Windows)</li>
+        <li>storage and network drivers (Windows)</li>
         <li>saved Wi-Fi (Windows)</li>
       </ul>
       <p>So the new Windows is online from the first login, without hunting for drivers.</p>
@@ -274,15 +274,15 @@
       <div class="cards">
         <div class="card">
           <h3>Windows 10 / 11</h3>
-          <p>Through <code>autounattend.xml</code>. TPM, Secure Boot and RAM checks are skipped, so older PCs work too.</p>
+          <p>Applied from WinPE with DISM and <code>bcdboot</code>, no TPM or CPU checks, so older PCs work too. Tested end to end on real hardware.</p>
         </div>
         <div class="card">
           <h3>Ubuntu Desktop</h3>
-          <p>Through <code>autoinstall</code> (cloud-init), installed on the exact disk you picked.</p>
+          <p>Through <code>autoinstall</code> (cloud-init), installed on the exact disk you picked. Not tested on hardware yet.</p>
         </div>
         <div class="card">
           <h3>Kali Linux</h3>
-          <p>The Installer image, through a <code>preseed</code> file with passwordless sudo.</p>
+          <p>The Installer image, through a <code>preseed</code> file with passwordless sudo. Not tested on hardware yet.</p>
         </div>
       </div>
       <p class="small">UEFI and legacy BIOS (MBR) machines are both supported.</p>
